@@ -1,0 +1,152 @@
+# dig — requirements
+
+## Goal
+
+Give the Mole CLI a native macOS interface that is at least as capable as the
+proprietary app at mole.fit, as an open-source project. dig should be a complete
+representation of what the CLI can do — not a subset, and not a launcher.
+
+## Platform
+
+| Requirement | Value | Why |
+|---|---|---|
+| Architecture | arm64 only, M1 and newer | Stated project scope; no Intel build |
+| Minimum OS | macOS 26.0 (Tahoe) | Liquid Glass is 26.0+, and dig uses it unconditionally |
+| Toolchain | Xcode 26+, Swift 6, strict concurrency | Matches the deployment target |
+| Sandbox | Off | dig spawns the CLI and reads caches across the user domain; App Sandbox permits neither |
+| Hardened runtime | On, with library validation disabled | Required to execute the ad-hoc-signed Go binaries Mole ships |
+| Distribution | Developer ID + notarisation | Not the Mac App Store — incompatible with GPLv3 §6 and with running unsandboxed |
+| Licence | GPL-3.0 | Matches the CLI dig is built on |
+
+## Functional
+
+### F1 — Burrow (dashboard) · *built*
+
+Live system view driven by `mo status --watch`, at a 2-second interval.
+Health score, CPU (including per-core), memory, disk, network, battery, thermals,
+trash size, busiest processes. Must degrade gracefully when the hardware does not
+report something (fanless Macs, GPUs with no utilisation counter).
+
+Core topology is read from sysctl, not the CLI — Mole reports 0 performance
+cores on M5 because it matches the name "Performance" and the M5 calls that tier
+"Super".
+
+### F2 — Menu bar · *built*
+
+Always-available readout at a slower interval (5s). CPU, memory, free space,
+health. Opens the main window; quits the app.
+
+### F3 — Clean with review
+
+The flagship. Run `mo clean --dry-run`, parse the preview, present every
+candidate grouped by category with sizes, let the user deselect, then clean.
+
+Selective cleaning is achieved by writing deselected paths into Mole's whitelist
+and running `mo clean`. **This mutates a real user file and must be crash-safe**
+(backup → sentinel → write → run → restore, with recovery on next launch).
+
+Must show a total, a per-category total, and how many candidates dig could not
+parse — silently under-reporting is not acceptable.
+
+### F4 — Analyze
+
+Disk treemap from `mo analyze --json <path>`. One directory level per call;
+drilling down re-invokes. Results cached per path. Must handle the flag-before-
+path requirement.
+
+### F5 — Apps
+
+Inventory from `mo uninstall --list` with real app icons, size and source
+(Homebrew / direct). Uninstall drives `mo uninstall <name>` with `"y\n"` on
+stdin. Dry-run preview before any removal.
+
+### F6 — Purge and Installers
+
+Both CLI commands are TUI-locked, so dig enumerates candidates via `--dry-run`
+and performs deletion itself. **Deletion is to the Trash only** — always
+recoverable, never `removeItem`.
+
+### F7 — Optimize
+
+`mo optimize` via the privileged helper, streaming output into a log view.
+
+### F8 — History
+
+Activity timeline from `mo history --json`, including per-file deletion records
+and whether each was recoverable.
+
+### F9 — Self-managing CLI runtime
+
+dig installs and updates its own copy of the Mole CLI:
+
+- Fetch the latest release from the GitHub API
+- Download the source tarball plus `binaries-darwin-arm64.tar.gz`
+- **Verify every asset against `SHA256SUMS` before writing to disk, and fail
+  closed.** This is mandatory: dig strips the quarantine attribute so the
+  binaries will execute, which removes Gatekeeper from the loop, leaving the
+  checksum as the only integrity check.
+- Install to a versioned directory, swap a `current` symlink atomically
+- Keep the previous version for one-click rollback
+- Prefer an existing Homebrew install when present, with a setting to override
+- Never call `mo update`
+
+### F10 — Privileged operations
+
+`dig-helper`, a root daemon registered via `SMAppService`, for system caches in
+`clean` and most of `optimize`.
+
+**The helper must validate its client's code signature** (audit token →
+`SecCodeCheckValidity` against a requirement pinned to the Team ID) and accept
+only a fixed allowlist of subcommands, never arbitrary argv. Without both, any
+local process could drive a root daemon. There must be a test asserting an
+unsigned client is refused.
+
+## Non-functional
+
+### N1 — Safety
+
+dig is a tool for deleting files. In order of importance:
+
+1. Nothing is deleted that the user did not see and agree to.
+2. Where dig deletes, it deletes to the Trash.
+3. A bug in parsing must cause under-cleaning, never over-deletion.
+4. A crash mid-operation must not leave the user's configuration modified.
+5. Destructive actions are previewable, and previews are honest about gaps.
+
+### N2 — Honesty
+
+Sections ship when they work. No dead controls, no fake progress. When dig
+cannot do something — no CLI installed, no privileges, an unparseable preview —
+it says so plainly and says what would fix it.
+
+### N3 — Resilience to CLI drift
+
+dig auto-updates the CLI beneath itself, so the JSON contract can change without
+warning. Every model field must tolerate missing, null and wrong-typed values.
+Fixtures captured from a real CLI are the regression contract; a known-good
+version range is recorded, with pin and rollback available.
+
+### N4 — Process hygiene
+
+No leaked child processes. Streaming processes are owned by an explicit handle
+whose lifetime is the consumer's, with tests proving termination on both
+`stop()` and deinit.
+
+### N5 — Accessibility
+
+VoiceOver labels and values on every tile; Reduce Transparency honoured
+throughout; colour never the sole carrier of meaning; full keyboard navigation.
+
+### N6 — Trademark and attribution
+
+Distinct name and icon, Mole credited as upstream, no implication of endorsement
+by tw93 or mole.fit — as the Mole trademark policy asks.
+
+## Out of scope
+
+- Intel Macs, and macOS 15 or earlier
+- Mac App Store distribution
+- Reimplementing Mole's cleanup logic (except F6, where the CLI offers no
+  automatable path)
+- Any network activity beyond fetching Mole releases from GitHub
+- Telemetry or analytics of any kind

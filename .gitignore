@@ -1,6 +1,13 @@
 .DS_Store
+
+# SwiftPM
 .build/
 .swiftpm/
+Package.resolved
+
+# Xcode
+build/
 DerivedData/
 *.xcuserstate
 xcuserdata/
+*.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist

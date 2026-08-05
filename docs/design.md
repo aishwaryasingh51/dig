@@ -1,0 +1,135 @@
+# dig — design
+
+## The idea
+
+A mole digging through earth. You surface into lamplight; you tunnel down into
+dark soil. Every visual decision comes back to that: warm, earthy, tactile —
+the opposite of the cold chrome-and-neon that cleanup utilities default to.
+
+The app is called **dig** because that is the verb. Sections are named for what
+a mole does, not what a program does: the dashboard is the **Burrow**.
+
+## Colour
+
+Defined in code in `App/Design/DigPalette.swift` rather than an asset catalog,
+so the values and the contrast reasoning live in one reviewable place.
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `digBackground` | `#FAF4EC` | `#17110D` | Window base — sand above, tunnel below |
+| `digSurface` | `#FFFBF6` | `#2B1F17` | Cards, sidebars, popovers |
+| `digFur` | `#D9CDBF` | `#3E3A36` | Hairlines, inactive chrome |
+| `digText` | `#2B1F17` | `#F2E9DE` | Primary text |
+| `digTextSecondary` | `#6B5A4A` | `#B3A594` | Labels, captions |
+| `digClay` | `#9E4F2D` | `#B5623C` | **Primary accent** — selection, primary action |
+| `digAmber` | `#B87A1E` | `#E8A33D` | Lamplight — progress, the "digging" state |
+| `digCopper` | `#7D5236` | `#9C6644` | Secondary accent, tool metal |
+| `digMoss` | `#4F7042` | `#6B8F5E` | Healthy, safe, space reclaimed |
+| `digRust` | `#8C3721` | `#A4442E` | Destructive — a burnt red, never `#FF0000` |
+| `digNose` | `#C07E77` | `#D89A94` | The mole's nose. Empty states and the mascot only |
+
+Light mode is **fresh-turned earth** seen from above. Dark mode is **the
+tunnel**. Accents are darkened in light mode to hold contrast against sand —
+`digClay` at its dark value on `#FAF4EC` does not pass, which is why the light
+variant differs rather than reusing one hex for both.
+
+### Semantic ramps
+
+`Color.digHealth(_:)` maps a 0–100 score and `Color.digLoad(_:)` a 0–1
+fraction onto moss → amber → rust. Use these instead of hand-picking a colour
+per gauge, so a "70%" means the same thing everywhere in the app.
+
+Never encode meaning in colour alone: every gauge carries its number, and every
+status tile carries a label.
+
+## Liquid Glass
+
+The API is macOS 26.0+ (`glassEffect(_:in:)`, `GlassEffectContainer`,
+`Glass.regular/.clear`, `.tint(_:)`, `.interactive(_:)`). dig targets 26.0, so
+there are no availability branches anywhere in the codebase.
+
+Four rules, enforced by `App/Design/DigGlass.swift`:
+
+1. **Tint sparingly.** Glass already refracts what is behind it; a saturated
+   tint turns that into mud. `digCard()` is untinted. `digAccentCard()` exists
+   for the one accented surface on a screen — reach for it at most once.
+2. **Group nearby glass.** Sibling surfaces share a `GlassEffectContainer`
+   (`DigGlassGroup`) so they blend rather than stacking into a brighter slab.
+3. **Never nest glass in glass.** Layering multiplies blur and destroys
+   legibility. A glass card holds flat content.
+4. **Always honour Reduce Transparency.** Every helper falls back to an opaque
+   surface with the same geometry. This is correctness, not polish.
+
+Interactive glass (`.interactive(true)`) is for surfaces the user can act on —
+rows, buttons. Static readouts do not shimmer under the pointer.
+
+## Motion
+
+Progress is **displacement**: soil falling, a tunnel extending. Reserve motion
+for scan and clean progress, where it communicates that work is happening to
+real files. Everything else holds still.
+
+- Value changes use `.contentTransition(.numericText())` so numbers roll rather
+  than pop.
+- Gauges animate with `.smooth(duration: 0.5–0.6)` — long enough to read as
+  physical, short enough not to lag a 2-second sampling interval.
+- No decorative idle animation anywhere. A cleanup tool that fidgets reads as
+  untrustworthy.
+
+## Typography
+
+System font throughout. Rounded (`design: .rounded`) for numerals in gauges and
+tiles — it reads warmer and suits the earthy palette. Default design for body
+and labels. Monospaced digits (`.monospacedDigit()`) anywhere a number updates
+in place, so the layout does not jitter.
+
+## Iconography
+
+SF Symbols only, so weights and optical sizes stay consistent with the OS.
+
+| Section | Symbol |
+|---|---|
+| Burrow | `chart.bar.xaxis.ascending` |
+| Clean | `sparkles` |
+| Analyze | `chart.pie` |
+| Apps | `square.grid.3x3` |
+| Purge | `shippingbox` |
+| Installers | `arrow.down.app` |
+| Optimize | `speedometer` |
+| History | `clock.arrow.circlepath` |
+
+The menu bar uses `mountain.2.fill` — a soil mound, legible at 16pt.
+
+App icon: a burrow entrance with a mound of turned earth, mole silhouette
+inside. Warm palette, readable at 16pt in the dock and the tab bar.
+
+## Layout
+
+`NavigationSplitView`: sidebar of sections, detail pane per section. Sidebar
+190–260pt, detail minimum 620×460. Window minimum 900×620.
+
+Dashboard tiles are a `LazyVGrid` with `.adaptive(minimum: 210)`, so the grid
+reflows from one column to four as the window grows without breakpoints.
+
+## Writing
+
+Plain, calm, specific. The app is about to delete the user's files, so it never
+sounds excited about it.
+
+- Say what will happen, in numbers: "132 items · 4.64 GB".
+- Name the failure honestly: "dig lost the tunnel", then the actual error.
+- No exclamation marks. No "Oops". No celebration of deletion.
+- Theme flavour is allowed in headings and empty states ("Not dug out yet"),
+  never in anything the user needs to make a decision from.
+
+## Accessibility
+
+Non-negotiable, not a later pass.
+
+- Every tile is one accessibility element with a label and a spoken value.
+- Decorative sparklines are `.accessibilityHidden(true)`; their data is in the
+  tile's value.
+- Reduce Transparency swaps glass for opaque surfaces everywhere.
+- Colour is never the only signal.
+- Full keyboard navigation via the standard sidebar/list behaviour — do not
+  replace lists with custom hit-testing.
