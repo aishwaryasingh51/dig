@@ -1,0 +1,214 @@
+{
+  "path": "/Users/testuser/Documents",
+  "overview": false,
+  "entries": [
+    {
+      "name": "Client-Reports",
+      "path": "/Users/testuser/Documents/Client-Reports",
+      "size": 547143097,
+      "is_dir": true
+    },
+    {
+      "name": "invoice_app",
+      "path": "/Users/testuser/Documents/invoice_app",
+      "size": 226717308,
+      "is_dir": true
+    },
+    {
+      "name": "dotfiles",
+      "path": "/Users/testuser/Documents/dotfiles",
+      "size": 41868152,
+      "is_dir": true
+    },
+    {
+      "name": "Archive",
+      "path": "/Users/testuser/Documents/Archive",
+      "size": 28649644,
+      "is_dir": true
+    },
+    {
+      "name": "mobile_app",
+      "path": "/Users/testuser/Documents/mobile_app",
+      "size": 21721638,
+      "is_dir": true
+    },
+    {
+      "name": "game-mods",
+      "path": "/Users/testuser/Documents/game-mods",
+      "size": 7084629,
+      "is_dir": true
+    },
+    {
+      "name": "marketing-site",
+      "path": "/Users/testuser/Documents/marketing-site",
+      "size": 4419178,
+      "is_dir": true
+    },
+    {
+      "name": "tracker",
+      "path": "/Users/testuser/Documents/tracker",
+      "size": 3582539,
+      "is_dir": true
+    },
+    {
+      "name": "notes",
+      "path": "/Users/testuser/Documents/notes",
+      "size": 2226948,
+      "is_dir": true
+    },
+    {
+      "name": "statusline",
+      "path": "/Users/testuser/Documents/statusline",
+      "size": 1141331,
+      "is_dir": true
+    },
+    {
+      "name": "invoices-legacy",
+      "path": "/Users/testuser/Documents/invoices-legacy",
+      "size": 783683,
+      "is_dir": true
+    },
+    {
+      "name": "resume",
+      "path": "/Users/testuser/Documents/resume",
+      "size": 689673,
+      "is_dir": true
+    },
+    {
+      "name": "receipts",
+      "path": "/Users/testuser/Documents/receipts",
+      "size": 247637,
+      "is_dir": true
+    },
+    {
+      "name": "designs",
+      "path": "/Users/testuser/Documents/designs",
+      "size": 117069,
+      "is_dir": true
+    },
+    {
+      "name": "scratch",
+      "path": "/Users/testuser/Documents/scratch",
+      "size": 14340,
+      "is_dir": false,
+      "last_access": "2026-07-29T11:29:33Z"
+    },
+    {
+      "name": "backups",
+      "path": "/Users/testuser/Documents/backups",
+      "size": 7175,
+      "is_dir": true
+    },
+    {
+      "name": "photos",
+      "path": "/Users/testuser/Documents/photos",
+      "size": 0,
+      "is_dir": false,
+      "last_access": "2026-07-14T17:59:17Z"
+    }
+  ],
+  "large_files": [
+    {
+      "name": "asset-00.pdf",
+      "path": "/Users/testuser/Documents/Client-Reports/asset-00.pdf",
+      "size": 51100147
+    },
+    {
+      "name": "asset-01.pdf",
+      "path": "/Users/testuser/Documents/invoice_app/asset-01.pdf",
+      "size": 13432821
+    },
+    {
+      "name": "asset-02.pdf",
+      "path": "/Users/testuser/Documents/dotfiles/asset-02.pdf",
+      "size": 8724346
+    },
+    {
+      "name": "asset-03.pdf",
+      "path": "/Users/testuser/Documents/Archive/asset-03.pdf",
+      "size": 8724346
+    },
+    {
+      "name": "asset-04.pdf",
+      "path": "/Users/testuser/Documents/mobile_app/asset-04.pdf",
+      "size": 8724346
+    },
+    {
+      "name": "asset-05.pdf",
+      "path": "/Users/testuser/Documents/game-mods/asset-05.pdf",
+      "size": 8724346
+    },
+    {
+      "name": "asset-06.pdf",
+      "path": "/Users/testuser/Documents/marketing-site/asset-06.pdf",
+      "size": 8724346
+    },
+    {
+      "name": "asset-07.pdf",
+      "path": "/Users/testuser/Documents/tracker/asset-07.pdf",
+      "size": 8724346
+    },
+    {
+      "name": "asset-08.png",
+      "path": "/Users/testuser/Documents/notes/asset-08.png",
+      "size": 6968585
+    },
+    {
+      "name": "asset-09.pdf",
+      "path": "/Users/testuser/Documents/statusline/asset-09.pdf",
+      "size": 6641791
+    },
+    {
+      "name": "asset-10.pdf",
+      "path": "/Users/testuser/Documents/invoices-legacy/asset-10.pdf",
+      "size": 6607141
+    },
+    {
+      "name": "asset-11.pdf",
+      "path": "/Users/testuser/Documents/resume/asset-11.pdf",
+      "size": 6607141
+    },
+    {
+      "name": "asset-12.pdf",
+      "path": "/Users/testuser/Documents/receipts/asset-12.pdf",
+      "size": 6607141
+    },
+    {
+      "name": "asset-13.pdf",
+      "path": "/Users/testuser/Documents/designs/asset-13.pdf",
+      "size": 6296853
+    },
+    {
+      "name": "asset-14.pdf",
+      "path": "/Users/testuser/Documents/scratch/asset-14.pdf",
+      "size": 6296853
+    },
+    {
+      "name": "asset-15.pdf",
+      "path": "/Users/testuser/Documents/backups/asset-15.pdf",
+      "size": 6142982
+    },
+    {
+      "name": "asset-16.pdf",
+      "path": "/Users/testuser/Documents/photos/asset-16.pdf",
+      "size": 6036226
+    },
+    {
+      "name": "asset-17.pdf",
+      "path": "/Users/testuser/Documents/Client-Reports/asset-17.pdf",
+      "size": 6036226
+    },
+    {
+      "name": "asset-18.pdf",
+      "path": "/Users/testuser/Documents/invoice_app/asset-18.pdf",
+      "size": 5799391
+    },
+    {
+      "name": "asset-19.pdf",
+      "path": "/Users/testuser/Documents/dotfiles/asset-19.pdf",
+      "size": 5799391
+    }
+  ],
+  "total_size": 886414041,
+  "total_files": 973
+}

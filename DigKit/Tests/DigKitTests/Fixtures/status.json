@@ -1,0 +1,203 @@
+{
+  "collected_at": "2026-08-05T01:21:44.688353+01:00",
+  "host": "digtest.local",
+  "platform": "darwin 26.6",
+  "uptime": "1h 34m",
+  "uptime_seconds": 5653,
+  "procs": 856,
+  "hardware": {
+    "model": "MacBook Air",
+    "cpu_model": "Apple M5",
+    "total_ram": "32.0 GB",
+    "disk_size": "460.4 GB",
+    "os_version": "macOS 26.6",
+    "refresh_rate": ""
+  },
+  "health_score": 100,
+  "health_score_msg": "Excellent",
+  "cpu": {
+    "usage": 10.394635895362768,
+    "per_core": [
+      19.76736284845901,
+      9.883681424004775,
+      0,
+      16.666666666603508,
+      0,
+      0,
+      9.883681424229504,
+      18.18181818182288,
+      9.883681424229504,
+      16.666666666623247
+    ],
+    "per_core_estimated": false,
+    "load1": 2.0419921875,
+    "load5": 2.0400390625,
+    "load15": 2.13232421875,
+    "core_count": 10,
+    "logical_cpu": 10,
+    "p_core_count": 0,
+    "e_core_count": 6
+  },
+  "gpu": [
+    {
+      "name": "Apple M5",
+      "usage": -1,
+      "memory_used": 0,
+      "memory_total": 0,
+      "core_count": 10,
+      "note": "sppci_vendor_Apple"
+    }
+  ],
+  "memory": {
+    "used": 18164105216,
+    "total": 34359738368,
+    "available": 16195633152,
+    "used_percent": 52.86450386047363,
+    "swap_used": 0,
+    "swap_total": 0,
+    "cached": 16569057280,
+    "pressure": ""
+  },
+  "disks": [
+    {
+      "mount": "/",
+      "device": "/dev/disk3s1s1",
+      "used": 212827830958,
+      "total": 494332366848,
+      "used_percent": 43.05359010073509,
+      "fstype": "apfs",
+      "external": false,
+      "smart_status": "verified"
+    },
+    {
+      "mount": "/Library/Developer/CoreSimulator/Volumes/iOS_23F77",
+      "device": "/dev/disk5s1",
+      "used": 17617674240,
+      "total": 18083741696,
+      "used_percent": 97.42272664675868,
+      "fstype": "apfs",
+      "external": true,
+      "smart_status": "unsupported"
+    }
+  ],
+  "trash_size": 0,
+  "trash_approx": false,
+  "disk_io": {
+    "read_rate": 0,
+    "write_rate": 0
+  },
+  "network": [
+    {
+      "name": "en0",
+      "rx_rate_mbs": 0.04390716552734375,
+      "tx_rate_mbs": 0.15382766723632812,
+      "ip": "192.168.0.52"
+    },
+    {
+      "name": "en2",
+      "rx_rate_mbs": 0,
+      "tx_rate_mbs": 0,
+      "ip": ""
+    },
+    {
+      "name": "en3",
+      "rx_rate_mbs": 0,
+      "tx_rate_mbs": 0,
+      "ip": ""
+    }
+  ],
+  "network_history": {
+    "rx_history": [
+      0.04390716552734375
+    ],
+    "tx_history": [
+      0.15382766723632812
+    ]
+  },
+  "proxy": {
+    "enabled": true,
+    "type": "TUN",
+    "host": "utun0+"
+  },
+  "batteries": [
+    {
+      "percent": 80,
+      "status": "discharging",
+      "time_left": "16:26",
+      "health": "Good",
+      "cycle_count": 16,
+      "capacity": 100
+    }
+  ],
+  "thermal": {
+    "cpu_temp": 0,
+    "gpu_temp": 0,
+    "battery_temp": 30,
+    "fan_speed": 0,
+    "fan_count": 0,
+    "system_power": 0,
+    "adapter_power": 0,
+    "battery_power": -2.926
+  },
+  "sensors": null,
+  "bluetooth": [
+    {
+      "name": "No devices",
+      "connected": false,
+      "battery": ""
+    }
+  ],
+  "top_processes": [
+    {
+      "pid": 2305,
+      "ppid": 2286,
+      "name": "Claude",
+      "command": "Claude Helper (Renderer)",
+      "cpu": 36.1,
+      "memory": 1.8,
+      "memory_bytes": 611483648
+    },
+    {
+      "pid": 594,
+      "ppid": 1,
+      "name": "WindowServer",
+      "command": "WindowServer",
+      "cpu": 22.6,
+      "memory": 0.6,
+      "memory_bytes": 194789376
+    },
+    {
+      "pid": 2290,
+      "ppid": 2286,
+      "name": "Claude",
+      "command": "Claude Helper",
+      "cpu": 12.6,
+      "memory": 0.4,
+      "memory_bytes": 142491648
+    },
+    {
+      "pid": 5536,
+      "ppid": 5535,
+      "name": "claude",
+      "command": "claude",
+      "cpu": 6.4,
+      "memory": 1.4,
+      "memory_bytes": 467451904
+    },
+    {
+      "pid": 2934,
+      "ppid": 1,
+      "name": "Stats",
+      "command": "Stats",
+      "cpu": 5.8,
+      "memory": 0.6,
+      "memory_bytes": 220135424
+    }
+  ],
+  "process_watch": {
+    "enabled": true,
+    "cpu_threshold": 100,
+    "window": "5m0s"
+  },
+  "process_alerts": []
+}

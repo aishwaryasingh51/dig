@@ -1,0 +1,162 @@
+# Mole Cleanup Preview - 2026-08-05 00:56:27
+#
+# How to protect files:
+# 1. Copy any path below to ~/.config/mole/whitelist
+# 2. Run: mo clean --whitelist
+#
+# Example:
+#   /Users/*/Library/Caches/com.example.app
+#
+
+
+=== User essentials ===
+/Users/testuser/Library/Caches/Dia  # 103.4MB
+/Users/testuser/Library/Caches/zen  # 16KB
+/Users/testuser/Library/Caches/GameKit  # 0B
+/Users/testuser/Library/Caches/PassKit  # 2.1MB
+/Users/testuser/Library/Caches/segment  # 0B
+/Users/testuser/Library/Caches/Homebrew  # 24.2MB
+/Users/testuser/Library/Caches/io.sentry  # 8KB
+/Users/testuser/Library/Caches/GeoServices  # 52.4MB
+/Users/testuser/Library/Caches/SentryCrash  # 8KB
+/Users/testuser/Library/Caches/INSTALLATION  # 1KB
+/Users/testuser/Library/Caches/MiniLauncher  # 82KB
+/Users/testuser/Library/Caches/com.datadoghq  # 12KB
+/Users/testuser/Library/Caches/familycircled  # 0B
+/Users/testuser/Library/Caches/claude-cli-nodejs  # 111KB
+/Users/testuser/Library/Caches/company.thebrowser.dia  # 144.6MB
+/Users/testuser/Library/Caches/company.thebrowser.browser.helper  # 0B
+/Users/testuser/Library/Logs/Baseband  # 0B
+/Users/testuser/Library/Logs/Assistant  # 0B
+/Users/testuser/Library/Logs/CrashReporter  # 12KB
+/Users/testuser/Library/Logs/SiriTTSService  # 0B
+/Users/testuser/Library/Logs/DiagnosticReports  # 213KB
+/Users/testuser/Library/Logs/DiscRecording.log  # 1KB
+/Users/testuser/Library/Logs/PhotosSearch.aapbz  # 1KB
+/Users/testuser/Library/Logs/PrivacyPreservingMeasurement  # 0B
+/Users/testuser/Library/Logs/mole
+,  # 0B
+
+=== App caches ===
+/Users/testuser/Library/Containers/com.apple.wallpaper.agent/Data/Library/Caches/com.apple.wallpaper.caches  # 31.8MB
+/Users/testuser/Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches/com.apple.VisualIntelligence  # 33KB
+/Users/testuser/Library/Containers/com.apple.mediaanalysisd/Data/tmp/Pissarro  # 7.5MB
+/Users/testuser/Library/Containers/com.apple.mediaanalysisd/Data/tmp/TemporaryItems  # 0B
+/Users/testuser/Library/Containers/com.apple.wallpaper.extension.aerials/Data/tmp/TemporaryItems  # 0B
+/Users/testuser/Library/Containers/com.apple.wallpaper.extension.aerials/Data/tmp/CFNetworkDownload_iyZhRH.tmp  # 0B
+/Users/testuser/Library/Containers/com.apple.geod/Data/tmp/TemporaryItems  # 0B
+/Users/testuser/Library/Containers/com.apple.geod/Data/tmp/890B410C-81DC-45EA-8FA5-49683451DB1C  # 0B
+/Users/testuser/Library/Containers/com.apple.geod/Data/tmp/9A0E037E-DC49-4BD8-87C0-C1ACCF65DF83  # 0B
+/Users/testuser/Library/Containers/com.apple.geod/Data/tmp/C97FA518-E863-4C57-84DD-B0D562C86370  # 315KB
+/Users/testuser/Library/Caches/com.apple.helpd/Cache.db  # 709KB
+/Users/testuser/Library/Caches/com.apple.helpd/Generated  # 13.5MB
+/Users/testuser/Library/Caches/com.apple.helpd/HSTS.plist  # 1KB
+/Users/testuser/Library/Caches/com.apple.helpd/Cache.db-shm  # 33KB
+/Users/testuser/Library/Caches/com.apple.helpd/Cache.db-wal  # 2.3MB
+/Users/testuser/Library/Caches/com.apple.helpd/fsCachedData  # 14.2MB
+/Users/testuser/Library/Caches/com.apple.helpd/HelpCache.plist  # 33KB
+/Users/testuser/Library/Caches/com.apple.helpd/CSHelpIndex.plist  # 25KB
+/Users/testuser/Library/Caches/GeoServices/Resources  # 51.6MB
+/Users/testuser/Library/Caches/GeoServices/SearchAttribution  # 33KB
+/Users/testuser/Library/Caches/GeoServices/ActiveTileGroup.pbd  # 291KB
+/Users/testuser/Library/Caches/GeoServices/ResourceManifest.pbd  # 316KB
+/Users/testuser/Library/Caches/GeoServices/SearchAttribution.pbd  # 69KB
+/Users/testuser/Library/Caches/GeoServices/DirectReadConfigStore.plist  # 1KB
+/Users/testuser/Library/Caches/com.apple.AppleMediaServices/Metrics  # 1.4MB
+/Users/testuser/Library/Caches/com.apple.AppleMediaServices/Storage  # 57KB
+/Users/testuser/Library/Caches/com.apple.AppleMediaServices/DynamicUI  # 0B
+/Users/testuser/Library/Caches/com.apple.AppleMediaServices/Engagement  # 1.6MB
+/Users/testuser/Library/Caches/com.apple.AppleMediaServices/sap-setup-cert.txt  # 3KB
+/Users/testuser/Library/Caches/com.apple.parsecd/Cohorts  # 82KB
+/Users/testuser/Library/Caches/com.apple.parsecd/bag.plist  # 52KB
+/Users/testuser/Library/Caches/com.apple.parsecd/CustomFeedback  # 0B
+/Users/testuser/Library/Caches/com.apple.parsecd/silhouette_config  # 1KB
+/Users/testuser/Library/Caches/com.apple.parsecd/correction_dict_url  # 3.9MB
+/Users/testuser/Library/Caches/com.apple.parsecd/spotlight_stopword.map  # 150KB
+/Users/testuser/Library/Caches/com.apple.parsecd/dictionary_resources_url  # 2KB
+/Users/testuser/Library/Caches/com.apple.parsecd/silhouette_topic_mapping  # 1.0MB
+/Users/testuser/Library/Caches/com.apple.parsecd/spotlight_model_resources  # 4.0MB
+/Users/testuser/Library/Caches/com.apple.parsecd/autofill_tld_whitelist_url  # 4.3MB
+/Users/testuser/Library/Caches/com.apple.parsecd/crowdsourcing_blacklist_url  # 1KB
+/Users/testuser/Library/Caches/com.apple.parsecd/crowdsourcing_whitelist_url  # 58KB
+/Users/testuser/Library/Caches/com.apple.parsecd/installed_app_whitelist_url  # 169KB
+/Users/testuser/Library/Caches/com.apple.parsecd/silhouette_whitelisted_topics  # 55KB
+/Users/testuser/Library/Caches/com.apple.parsecd/spotlight_phrase_dictionary.map  # 3.4MB
+/Users/testuser/Library/Containers/xyz.fi5h.Usage4Claude/Data/Library/Caches/xyz.fi5h.Usage4Claude  # 283KB
+/Users/testuser/Library/Group Containers/group.net.whatsapp.WhatsApp.shared/Logs/WhatsApp_2  # 5.1MB
+/Users/testuser/Library/Group Containers/group.net.whatsapp.WhatsApp.shared/Library/Caches/AnimatedEmojis  # 2.1MB
+/Users/testuser/Library/Group Containers/group.net.whatsapp.WhatsApp.shared/Library/Caches/LocalKeyValue-locks  # 0B
+/Users/testuser/Library/Group Containers/group.net.whatsapp.WhatsApp.shared/Library/Caches/coinflip  # 0B
+/Users/testuser/Library/Group Containers/group.net.whatsapp.WhatsApp.shared/Library/Caches/mmapped-images  # 33.6MB
+
+=== Browsers ===
+/Users/testuser/Library/Caches/company.thebrowser.dia/async.log  # 0B
+/Users/testuser/Library/Caches/company.thebrowser.dia/io.sentry  # 0B
+/Users/testuser/Library/Caches/company.thebrowser.dia/ModelFileCache  # 144.6MB
+/Users/testuser/Library/Application Support/Dia/User Data/Default/Service Worker/CacheStorage/bd1c4d03a881bd4b56183475e9bd7806830c983b/6112cc6b-c837-4664-a354-cd62f1d6eaec  # 155.0MB
+/Users/testuser/Library/Application Support/Dia/User Data/Default/Service Worker/CacheStorage/bd1c4d03a881bd4b56183475e9bd7806830c983b/31f0ebb7-5b6d-438d-b417-098383f1c356  # 299KB
+/Users/testuser/Library/Application Support/Dia/User Data/Default/Service Worker/CacheStorage/6a9c2bf256c0d93453e25a76284989e6d2273723/bec5928f-55bd-4dcc-bf1e-9c03e7da5b8b  # 94KB
+/Users/testuser/Library/Caches/zen/Profiles  # 16KB
+
+=== Developer tools ===
+/Users/testuser/.npm/_cacache/tmp  # 0B
+/Users/testuser/.npm/_cacache/index-v5  # 971KB
+/Users/testuser/.npm/_cacache/content-v2  # 75.2MB
+/Users/testuser/.npm/_npx/6583fba12287d067  # 131.0MB
+/Users/testuser/.npm/_logs/2026-08-04T22_54_39_869Z-debug-0.log  # 103KB
+/Users/testuser/.npm/_logs/2026-08-04T23_00_37_923Z-debug-0.log  # 1KB
+/Users/testuser/.npm/_logs/2026-08-04T23_41_29_844Z-debug-0.log  # 1KB
+/Users/testuser/.npm/_logs/2026-08-04T23_55_49_707Z-debug-0.log  # 1KB
+/Library/Developer/CoreSimulator/Caches/dyld  # 3.26GB
+/Library/Developer/CoreSimulator/Volumes/iOS_23F77  # 0B
+/Users/testuser/Library/Developer/XCTestDevices  # 0B
+/Users/testuser/Library/Caches/SentryCrash/Dia  # 4KB
+/Users/testuser/Library/Caches/SentryCrash/Arc Helper  # 4KB
+/Users/testuser/Library/Application Support/Claude/Cache/Cache_Data  # 176.3MB
+/Users/testuser/Library/Application Support/Claude/Cache/No_Vary_Search  # 8KB
+/Users/testuser/Library/Application Support/Claude/Code Cache/js  # 12.8MB
+/Users/testuser/Library/Application Support/Claude/Code Cache/wasm  # 8KB
+/Users/testuser/Library/Application Support/Claude/Code Cache/electron-preload  # 279KB
+/Users/testuser/Library/Application Support/Claude/GPUCache/index  # 263KB
+/Users/testuser/Library/Application Support/Claude/GPUCache/data_0  # 8KB
+/Users/testuser/Library/Application Support/Claude/GPUCache/data_1  # 270KB
+/Users/testuser/Library/Application Support/Claude/GPUCache/data_2  # 8KB
+/Users/testuser/Library/Application Support/Claude/GPUCache/data_3  # 8KB
+/Users/testuser/Library/Application Support/Claude/DawnGraphiteCache/index  # 263KB
+/Users/testuser/Library/Application Support/Claude/DawnGraphiteCache/data_0  # 8KB
+/Users/testuser/Library/Application Support/Claude/DawnGraphiteCache/data_1  # 270KB
+/Users/testuser/Library/Application Support/Claude/DawnGraphiteCache/data_2  # 8KB
+/Users/testuser/Library/Application Support/Claude/DawnGraphiteCache/data_3  # 8KB
+/Users/testuser/Library/Application Support/Claude/DawnWebGPUCache/index  # 263KB
+/Users/testuser/Library/Application Support/Claude/DawnWebGPUCache/data_0  # 8KB
+/Users/testuser/Library/Application Support/Claude/DawnWebGPUCache/data_1  # 270KB
+/Users/testuser/Library/Application Support/Claude/DawnWebGPUCache/data_2  # 8KB
+/Users/testuser/Library/Application Support/Claude/DawnWebGPUCache/data_3  # 8KB
+/Users/testuser/Library/Application Support/Claude/sentry/queue  # 4KB
+/Users/testuser/Library/Application Support/Claude/sentry/session.json  # 1KB
+/Users/testuser/Library/Application Support/Claude/sentry/scope_v3.json  # 16KB
+/Users/testuser/Library/Logs/CoreSimulator/CoreSimulator.log  # 2KB
+
+=== Applications ===
+/Users/testuser/Library/Caches/com.anthropic.claudefordesktop/Cache.db  # 49KB
+/Users/testuser/Library/Caches/com.anthropic.claudefordesktop/Cache.db-shm  # 33KB
+/Users/testuser/Library/Caches/com.anthropic.claudefordesktop/Cache.db-wal  # 50KB
+/Users/testuser/Library/Caches/com.anthropic.claudefordesktop/fsCachedData  # 0B
+/Users/testuser/Library/Logs/Claude/ssh.log  # 1KB
+/Users/testuser/Library/Logs/Claude/main.log  # 128KB
+/Users/testuser/Library/Logs/Claude/swift.log  # 1KB
+/Users/testuser/Library/Logs/Claude/claude.ai-web.log  # 2KB
+/Users/testuser/Library/Logs/Claude/cowork_vm_node.log  # 2KB
+/Users/testuser/Library/Logs/Claude/unknown-window.log  # 2KB
+/Users/testuser/Library/Logs/Claude/chrome-native-host.log  # 1KB
+/Users/testuser/Library/Containers/com.apple.podcasts/Data/tmp/StreamedMedia  # 171.3MB
+
+=== App leftovers ===
+/var/folders/2f/4xhnwm9558df1f1ttd5_vjjh0000gn/T/mole.AuLBXk  # 25KB
+
+# ============================================
+# Summary
+# ============================================
+# Potential cleanup: 4.64GB
+# Items: 132
+# Categories: 6

@@ -1,0 +1,418 @@
+[
+  {
+    "name": "Firefox",
+    "bundle_id": "org.mozilla.firefox",
+    "source": "Homebrew",
+    "uninstall_name": "firefox",
+    "path": "/Applications/Firefox.app",
+    "size": "798.1MB"
+  },
+  {
+    "name": "VLC",
+    "bundle_id": "org.videolan.vlc",
+    "source": "Homebrew",
+    "uninstall_name": "vlc",
+    "path": "/Applications/VLC.app",
+    "size": "83.2MB"
+  },
+  {
+    "name": "Inkscape",
+    "bundle_id": "org.inkscape.Inkscape",
+    "source": "Homebrew",
+    "uninstall_name": "inkscape",
+    "path": "/Applications/Inkscape.app",
+    "size": "9.2MB"
+  },
+  {
+    "name": "Krita",
+    "bundle_id": "org.kde.krita",
+    "source": "App",
+    "uninstall_name": "krita",
+    "path": "/Applications/Krita.app",
+    "size": "33.0MB"
+  },
+  {
+    "name": "Blender",
+    "bundle_id": "org.blenderfoundation.blender",
+    "source": "Homebrew",
+    "uninstall_name": "blender",
+    "path": "/Applications/Blender.app",
+    "size": "140.8MB"
+  },
+  {
+    "name": "Audacity",
+    "bundle_id": "org.audacityteam.audacity",
+    "source": "Homebrew",
+    "uninstall_name": "audacity",
+    "path": "/Applications/Audacity.app",
+    "size": "11.2MB"
+  },
+  {
+    "name": "GIMP",
+    "bundle_id": "org.gimp.gimp",
+    "source": "Homebrew",
+    "uninstall_name": "gimp",
+    "path": "/Applications/GIMP.app",
+    "size": "62.8MB"
+  },
+  {
+    "name": "Thunderbird",
+    "bundle_id": "org.mozilla.thunderbird",
+    "source": "Homebrew",
+    "uninstall_name": "thunderbird",
+    "path": "/Applications/Thunderbird.app",
+    "size": "154.4MB"
+  },
+  {
+    "name": "LibreOffice",
+    "bundle_id": "org.libreoffice.script",
+    "source": "Homebrew",
+    "uninstall_name": "libreoffice",
+    "path": "/Applications/LibreOffice.app",
+    "size": "394.1MB"
+  },
+  {
+    "name": "Obsidian",
+    "bundle_id": "md.obsidian",
+    "source": "Homebrew",
+    "uninstall_name": "obsidian",
+    "path": "/Applications/Obsidian.app",
+    "size": "179.5MB"
+  },
+  {
+    "name": "IINA",
+    "bundle_id": "com.colliderli.iina",
+    "source": "App",
+    "uninstall_name": "iina",
+    "path": "/Applications/IINA.app",
+    "size": "538.2MB"
+  },
+  {
+    "name": "Transmission",
+    "bundle_id": "org.m0k.transmission",
+    "source": "Homebrew",
+    "uninstall_name": "transmission",
+    "path": "/Applications/Transmission.app",
+    "size": "348.1MB"
+  },
+  {
+    "name": "Handbrake",
+    "bundle_id": "fr.handbrake.HandBrake",
+    "source": "Homebrew",
+    "uninstall_name": "handbrake",
+    "path": "/Applications/Handbrake.app",
+    "size": "123.4MB"
+  },
+  {
+    "name": "Signal",
+    "bundle_id": "org.whispersystems.signal-desktop",
+    "source": "App",
+    "uninstall_name": "signal",
+    "path": "/Applications/Signal.app",
+    "size": "52.4MB"
+  },
+  {
+    "name": "KeePassXC",
+    "bundle_id": "org.keepassxc.keepassxc",
+    "source": "Homebrew",
+    "uninstall_name": "keepassxc",
+    "path": "/Applications/KeePassXC.app",
+    "size": "20.1MB"
+  },
+  {
+    "name": "Calibre",
+    "bundle_id": "com.calibre-ebook.calibre",
+    "source": "App",
+    "uninstall_name": "calibre",
+    "path": "/Applications/Calibre.app",
+    "size": "52.4MB"
+  },
+  {
+    "name": "MonitorControl",
+    "bundle_id": "app.monitorcontrol.MonitorControl",
+    "source": "App",
+    "uninstall_name": "monitorcontrol",
+    "path": "/Applications/MonitorControl.app",
+    "size": "4.30GB"
+  },
+  {
+    "name": "Rectangle",
+    "bundle_id": "com.knollsoft.Rectangle",
+    "source": "App",
+    "uninstall_name": "rectangle",
+    "path": "/Applications/Rectangle.app",
+    "size": "172.6MB"
+  },
+  {
+    "name": "Stats",
+    "bundle_id": "eu.exelban.Stats",
+    "source": "App",
+    "uninstall_name": "stats",
+    "path": "/Applications/Stats.app",
+    "size": "7.8MB"
+  },
+  {
+    "name": "AppCleaner",
+    "bundle_id": "net.freemacsoft.AppCleaner",
+    "source": "Homebrew",
+    "uninstall_name": "appcleaner",
+    "path": "/Applications/AppCleaner.app",
+    "size": "329.3MB"
+  },
+  {
+    "name": "Firefox2",
+    "bundle_id": "org.mozilla.firefox2",
+    "source": "App",
+    "uninstall_name": "firefox2",
+    "path": "/Applications/Firefox2.app",
+    "size": "229.7MB"
+  },
+  {
+    "name": "VLC2",
+    "bundle_id": "org.videolan.vlc2",
+    "source": "App",
+    "uninstall_name": "vlc2",
+    "path": "/Applications/VLC2.app",
+    "size": "1.46GB"
+  },
+  {
+    "name": "Inkscape2",
+    "bundle_id": "org.inkscape.Inkscape2",
+    "source": "App",
+    "uninstall_name": "inkscape2",
+    "path": "/Applications/Inkscape2.app",
+    "size": "596.6MB"
+  },
+  {
+    "name": "Krita2",
+    "bundle_id": "org.kde.krita2",
+    "source": "App",
+    "uninstall_name": "krita2",
+    "path": "/Applications/Krita2.app",
+    "size": "8.87GB"
+  },
+  {
+    "name": "Blender2",
+    "bundle_id": "org.blenderfoundation.blender2",
+    "source": "App",
+    "uninstall_name": "blender2",
+    "path": "/Applications/Blender2.app",
+    "size": "1KB"
+  },
+  {
+    "name": "Audacity2",
+    "bundle_id": "org.audacityteam.audacity2",
+    "source": "App",
+    "uninstall_name": "audacity2",
+    "path": "/Applications/Audacity2.app",
+    "size": "54.6MB"
+  },
+  {
+    "name": "GIMP2",
+    "bundle_id": "org.gimp.gimp2",
+    "source": "App",
+    "uninstall_name": "gimp2",
+    "path": "/Applications/GIMP2.app",
+    "size": "525KB"
+  },
+  {
+    "name": "Thunderbird2",
+    "bundle_id": "org.mozilla.thunderbird2",
+    "source": "App",
+    "uninstall_name": "thunderbird2",
+    "path": "/Applications/Thunderbird2.app",
+    "size": "527KB"
+  },
+  {
+    "name": "LibreOffice2",
+    "bundle_id": "org.libreoffice.script2",
+    "source": "App",
+    "uninstall_name": "libreoffice2",
+    "path": "/Applications/LibreOffice2.app",
+    "size": "796.7MB"
+  },
+  {
+    "name": "Obsidian2",
+    "bundle_id": "md.obsidian2",
+    "source": "App",
+    "uninstall_name": "obsidian2",
+    "path": "/Applications/Obsidian2.app",
+    "size": "2.67GB"
+  },
+  {
+    "name": "IINA2",
+    "bundle_id": "com.colliderli.iina2",
+    "source": "App",
+    "uninstall_name": "iina2",
+    "path": "/Applications/IINA2.app",
+    "size": "1.35GB"
+  },
+  {
+    "name": "Transmission2",
+    "bundle_id": "org.m0k.transmission2",
+    "source": "App",
+    "uninstall_name": "transmission2",
+    "path": "/Applications/Transmission2.app",
+    "size": "2.72GB"
+  },
+  {
+    "name": "Handbrake2",
+    "bundle_id": "fr.handbrake.HandBrake2",
+    "source": "App",
+    "uninstall_name": "handbrake2",
+    "path": "/Applications/Handbrake2.app",
+    "size": "2.25GB"
+  },
+  {
+    "name": "Signal2",
+    "bundle_id": "org.whispersystems.signal-desktop2",
+    "source": "App",
+    "uninstall_name": "signal2",
+    "path": "/Applications/Signal2.app",
+    "size": "2.52GB"
+  },
+  {
+    "name": "KeePassXC2",
+    "bundle_id": "org.keepassxc.keepassxc2",
+    "source": "App",
+    "uninstall_name": "keepassxc2",
+    "path": "/Applications/KeePassXC2.app",
+    "size": "1.03GB"
+  },
+  {
+    "name": "Calibre2",
+    "bundle_id": "com.calibre-ebook.calibre2",
+    "source": "App",
+    "uninstall_name": "calibre2",
+    "path": "/Applications/Calibre2.app",
+    "size": "434.5MB"
+  },
+  {
+    "name": "MonitorControl2",
+    "bundle_id": "app.monitorcontrol.MonitorControl2",
+    "source": "App",
+    "uninstall_name": "monitorcontrol2",
+    "path": "/Applications/MonitorControl2.app",
+    "size": "25.0MB"
+  },
+  {
+    "name": "Rectangle2",
+    "bundle_id": "com.knollsoft.Rectangle2",
+    "source": "Homebrew",
+    "uninstall_name": "rectangle2",
+    "path": "/Applications/Rectangle2.app",
+    "size": "446.4MB"
+  },
+  {
+    "name": "Stats2",
+    "bundle_id": "eu.exelban.Stats2",
+    "source": "Homebrew",
+    "uninstall_name": "stats2",
+    "path": "/Applications/Stats2.app",
+    "size": "65.0MB"
+  },
+  {
+    "name": "AppCleaner2",
+    "bundle_id": "net.freemacsoft.AppCleaner2",
+    "source": "Homebrew",
+    "uninstall_name": "appcleaner2",
+    "path": "/Applications/AppCleaner2.app",
+    "size": "466.5MB"
+  },
+  {
+    "name": "Firefox3",
+    "bundle_id": "org.mozilla.firefox3",
+    "source": "Homebrew",
+    "uninstall_name": "firefox3",
+    "path": "/Applications/Firefox3.app",
+    "size": "739.0MB"
+  },
+  {
+    "name": "VLC3",
+    "bundle_id": "org.videolan.vlc3",
+    "source": "App",
+    "uninstall_name": "vlc3",
+    "path": "/Applications/VLC3.app",
+    "size": "248.9MB"
+  },
+  {
+    "name": "Inkscape3",
+    "bundle_id": "org.inkscape.Inkscape3",
+    "source": "Homebrew",
+    "uninstall_name": "inkscape3",
+    "path": "/Applications/Inkscape3.app",
+    "size": "1.59GB"
+  },
+  {
+    "name": "Krita3",
+    "bundle_id": "org.kde.krita3",
+    "source": "Homebrew",
+    "uninstall_name": "krita3",
+    "path": "/Applications/Krita3.app",
+    "size": "453.6MB"
+  },
+  {
+    "name": "Blender3",
+    "bundle_id": "org.blenderfoundation.blender3",
+    "source": "Homebrew",
+    "uninstall_name": "blender3",
+    "path": "/Applications/Blender3.app",
+    "size": "1.05GB"
+  },
+  {
+    "name": "Audacity3",
+    "bundle_id": "org.audacityteam.audacity3",
+    "source": "App",
+    "uninstall_name": "audacity3",
+    "path": "/Applications/Audacity3.app",
+    "size": "638.8MB"
+  },
+  {
+    "name": "GIMP3",
+    "bundle_id": "org.gimp.gimp3",
+    "source": "Homebrew",
+    "uninstall_name": "gimp3",
+    "path": "/Applications/GIMP3.app",
+    "size": "1.55GB"
+  },
+  {
+    "name": "Thunderbird3",
+    "bundle_id": "org.mozilla.thunderbird3",
+    "source": "Homebrew",
+    "uninstall_name": "thunderbird3",
+    "path": "/Applications/Thunderbird3.app",
+    "size": "564.8MB"
+  },
+  {
+    "name": "LibreOffice3",
+    "bundle_id": "org.libreoffice.script3",
+    "source": "App",
+    "uninstall_name": "libreoffice3",
+    "path": "/Applications/LibreOffice3.app",
+    "size": "46.5MB"
+  },
+  {
+    "name": "Obsidian3",
+    "bundle_id": "md.obsidian3",
+    "source": "App",
+    "uninstall_name": "obsidian3",
+    "path": "/Applications/Obsidian3.app",
+    "size": "18.0MB"
+  },
+  {
+    "name": "IINA3",
+    "bundle_id": "com.colliderli.iina3",
+    "source": "Homebrew",
+    "uninstall_name": "iina3",
+    "path": "/Applications/IINA3.app",
+    "size": "826.1MB"
+  },
+  {
+    "name": "Transmission3",
+    "bundle_id": "org.m0k.transmission3",
+    "source": "Homebrew",
+    "uninstall_name": "transmission3",
+    "path": "/Applications/Transmission3.app",
+    "size": "410.3MB"
+  }
+]
