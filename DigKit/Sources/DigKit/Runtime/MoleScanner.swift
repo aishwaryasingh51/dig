@@ -181,7 +181,18 @@ public struct MoleScanner: Sendable {
 
     // MARK: - Bridge
 
+    /// Calls the bridge directly. Used by `MoleWhitelist` and anything else that
+    /// needs a Mole shell function with no `mo` subcommand behind it.
+    @discardableResult
+    func bridge(_ arguments: String..., stdin: String? = nil) async throws -> String {
+        try await run(arguments, stdin: stdin)
+    }
+
     private func run(_ arguments: String..., stdin: String? = nil) async throws -> String {
+        try await run(arguments, stdin: stdin)
+    }
+
+    private func run(_ arguments: [String], stdin: String? = nil) async throws -> String {
         guard let libexec = locateLibexec() else { throw ScannerError.libexecNotFound }
         guard let bridge = Self.bridgeURL else { throw ScannerError.bridgeMissing }
 

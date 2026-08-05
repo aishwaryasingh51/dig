@@ -70,6 +70,23 @@ That Mole honours the whitelist is verified against the real CLI rather than
 assumed (`WhitelistLiveTests`). If that test ever fails, this feature must not
 ship in its current form.
 
+### F12 — Whitelist management · shipped
+
+`mo clean --whitelist` and `mo optimize --whitelist`, driven through Mole's own
+`lib/manage/whitelist.sh`. Two modes, two config files — `mo uninstall
+--whitelist` does not exist; Mole errors and points at the other two.
+
+Patterns are stored in Mole's portable `~/…` form. The picker emits a literal
+`$HOME`, which matches nothing; Mole's own UI converts before saving, and dig
+does the same. A live test proves a pattern saved through dig actually leaves
+the CLI's candidate list — storing something that looks right but never matches
+is the failure mode this guards.
+
+Saving rewrites the whole file, so hand-edited entries are shown and preserved
+rather than silently dropped. The editor refuses to open while dig holds its
+temporary managed block on the clean whitelist, since a save then would drop
+those protections mid-run.
+
 ### F4 — Analyze · shipped
 
 Disk treemap from `mo analyze --json <path>`. One directory level per call;

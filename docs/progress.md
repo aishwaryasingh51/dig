@@ -25,8 +25,8 @@ Last updated: 2026-08-05 · macOS 26.6 · Xcode 26.6 · Mole CLI 1.48.1
 | | |
 |---|---|
 | Build | ✅ `BUILD SUCCEEDED`, arm64, macOS 26.0 target |
-| Tests | ✅ 93 passing in 13 suites (~31s), plus 3 opt-in live tests |
-| Commits | 11 · pushed to `aishwaryasingh51/dig` (private) |
+| Tests | ✅ 104 passing in 14 suites (~34s), plus 4 opt-in live tests |
+| Commits | 13 · pushed to `aishwaryasingh51/dig` (private) |
 | Sections shipped | **8 of 8** — every sidebar item works |
 | App icon | ✅ shovel, verified rendering via Launch Services |
 
@@ -46,16 +46,16 @@ argument parsing — not from the help text, which omits several flags.
 |---|---|---|
 | `clean` | ✅ | Preview + per-item review |
 | `clean --dry-run` | ✅ | How the review screen works |
-| `clean --whitelist` | ❌ | **No UI to manage protected paths** |
+| `clean --whitelist` | ✅ | Editor sheet, 79 protectable caches |
 | `clean --external PATH` | ❌ | Cleaning a mounted external volume |
 | `uninstall` | ✅ | Apps section |
 | `uninstall --list` | ✅ | Inventory |
 | `uninstall --dry-run` | ✅ | Mandatory preview |
 | `uninstall --permanent` | ❌ | dig always uses Mole's default mode |
-| `uninstall --whitelist` | ❌ | Same manager as clean |
+| `uninstall --whitelist` | n/a | **Does not exist** — Mole errors and points at clean/optimize |
 | `optimize` | ✅ | Streamed log |
 | `optimize --dry-run` | ✅ | Preview button |
-| `optimize --whitelist` | ❌ | Separate config (`whitelist_optimize`) |
+| `optimize --whitelist` | ✅ | Same sheet, optimize mode |
 | `analyze` | ✅ | Treemap |
 | `analyze <external>` | ⚠️ | Can browse to it; not surfaced as a feature |
 | `status` | ✅ | Burrow |
@@ -73,7 +73,9 @@ argument parsing — not from the help text, which omits several flags.
 | `completion` | ❌ | Shell completion; arguably out of scope for a GUI |
 | `mo` interactive menu | n/a | dig *is* the menu |
 
-**Parity score: 13 of 26 rows complete, 2 partial, 11 missing.**
+**Parity score: 15 of 25 rows complete, 2 partial, 8 missing.**
+
+(25 not 26: `uninstall --whitelist` turned out not to exist.)
 
 Note: `clean --select`, `--categories` and `--exclude` no longer exist — Mole
 removed them and now directs users to `--dry-run` plus `--whitelist`, which is
@@ -185,6 +187,14 @@ meaning is worse than none.
 - ⏳ Unlocks Optimize and system-cache cleaning
 - ⚠️ Needs a Developer ID cert; only an Apple Development cert is present
 
+### M13 — Whitelist management ✅
+
+- ✅ `mole-bridge.sh` drives Mole's `get_all_cache_items`, `load_whitelist`, `save_whitelist_patterns`
+- ✅ Editor sheet from Clean and Optimize toolbars; 79 caches, grouped by Mole's categories
+- ✅ Hand-edited entries surfaced and preserved — a save rewrites the whole file
+- ✅ Refuses to open while dig holds its temporary clean block on the same file
+- ✅ Live test proves a pattern saved through dig leaves the CLI's candidate list 🔬
+
 ### M10 — Purge + Installers ✅
 
 - ✅ `mole-bridge.sh` — sources Mole's libs, calls its own scan/remove functions 🔬
@@ -240,6 +250,9 @@ comment at the relevant code.
 | Reimplementing Mole's scan diverged immediately — 13 of 34 targets, wrong exclusions, 3 of 9 installer paths | `MoleScanner` |
 | `purge.sh` guards main with `MOLE_SKIP_MAIN`, `installer.sh` with `MOLE_TEST_MODE` | `mole-bridge.sh` |
 | `get_dir_size_kb` returns 0 for regular files — installers need `du` | `mole-bridge.sh` |
+| Whitelist patterns are stored as `~/…`; the picker's literal `$HOME` matches nothing, and `clean.sh` expands `~`, `$HOME` and `${HOME}` on read | `MoleWhitelist` |
+| `uninstall --whitelist` does not exist — Mole errors and points at clean/optimize | parity matrix |
+| In bash, `${v/#pat/\~}` emits a literal backslash-tilde; hold the `~` in a variable | `mole-bridge.sh` |
 
 ---
 

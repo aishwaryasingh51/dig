@@ -7,6 +7,7 @@ struct CleanView: View {
     let client: MoleClient
     @State private var model: CleanReviewModel
     @State private var expanded: Set<String> = []
+    @State private var showingWhitelist = false
 
     init(client: MoleClient) {
         self.client = client
@@ -34,6 +35,17 @@ struct CleanView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.digBackground)
         .navigationTitle("Clean")
+        .toolbar {
+            ToolbarItem {
+                Button { showingWhitelist = true } label: {
+                    Label("Protected paths", systemImage: "hand.raised")
+                }
+                .help("Choose caches Mole should never delete")
+            }
+        }
+        .sheet(isPresented: $showingWhitelist) {
+            WhitelistView(mode: .clean, client: client)
+        }
     }
 
     // MARK: - Review

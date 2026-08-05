@@ -109,6 +109,67 @@ installer-scan)
     scan_all_installers 2>/dev/null | grep -v '^$' | sort -u | emit_with_sizes
     ;;
 
+whitelist-items|whitelist-load|whitelist-save)
+    mode="${3:-clean}"
+    case "$mode" in
+        clean|optimize) ;;
+        *) echo "invalid whitelist mode: $mode" >&2; exit 2 ;;
+    esac
+    source "$LIBEXEC/lib/manage/whitelist.sh" >/dev/null 2>&1
+
+    # Mole stores whitelist patterns in portable "~/..." form. Its picker emits
+    # a literal "$HOME/...", and the interactive UI expands that to an absolute
+    # path and then contracts it back to "~" before saving. A pattern written
+    # with a literal "$HOME" never matches anything, so dig applies the same
+    # normalisation rather than storing what the picker hands over.
+    # The replacement is held in a variable rather than written inline: "\~" in
+    # a ${var/#pat/repl} replacement emits a literal backslash-tilde, which
+    # produces patterns like "\~/Library/Caches/..." that match nothing.
+    portable_home='~'
+    to_portable() { printf '%s' "${1/#\$HOME/$portable_home}"; }
+
+    case "$COMMAND" in
+    whitelist-items)
+        # "display|pattern|category", pattern already portable.
+        if [ "$mode" = optimize ]; then
+            items=$(get_optimize_whitelist_items 2>/dev/null)
+        else
+            items=$(get_all_cache_items 2>/dev/null)
+        fi
+        while IFS='|' read -r display pattern category; do
+            [ -n "$display" ] || continue
+            printf '%s|%s|%s\n' "$display" "$(to_portable "$pattern")" "${category:-other}"
+        done <<< "$items"
+        ;;
+
+    whitelist-load)
+        # Mole's own reader: strips comments and blanks, handles the legacy
+        # optimize config file.
+        load_whitelist "$mode" 2>/dev/null
+        if [ ${#WHITELIST_PATTERNS[@]} -gt 0 ]; then
+            printf '%s\n' "${WHITELIST_PATTERNS[@]}"
+        fi
+        ;;
+
+    whitelist-save)
+        patterns=()
+        while IFS= read -r -d '' pattern; do
+            [ -n "$pattern" ] || continue
+            patterns+=("$(to_portable "$pattern")")
+        done
+        # Mole rewrites the whole file with its own header and de-duplicates
+        # via patterns_equivalent. Passing no patterns clears it, which is how
+        # its own UI handles "protect nothing".
+        if [ ${#patterns[@]} -gt 0 ]; then
+            save_whitelist_patterns "$mode" "${patterns[@]}" >/dev/null 2>&1
+        else
+            save_whitelist_patterns "$mode" >/dev/null 2>&1
+        fi
+        echo "saved"
+        ;;
+    esac
+    ;;
+
 remove)
     mode="${3:-trash}"
     case "$mode" in

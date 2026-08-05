@@ -94,6 +94,7 @@ private extension String {
 struct OptimizeView: View {
     let client: MoleClient
     @State private var model: OptimizeModel
+    @State private var showingWhitelist = false
 
     init(client: MoleClient) {
         self.client = client
@@ -113,6 +114,17 @@ struct OptimizeView: View {
         .background(Color.digBackground)
         .navigationTitle("Optimize")
         .onDisappear { model.stop() }
+        .toolbar {
+            ToolbarItem {
+                Button { showingWhitelist = true } label: {
+                    Label("Skipped steps", systemImage: "hand.raised")
+                }
+                .help("Choose maintenance steps Mole should skip")
+            }
+        }
+        .sheet(isPresented: $showingWhitelist) {
+            WhitelistView(mode: .optimize, client: client)
+        }
     }
 
     private var intro: some View {
