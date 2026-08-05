@@ -1,0 +1,138 @@
+#!/bin/bash
+# dig ↔ Mole bridge.
+#
+# Purge and Installers cannot be driven through the `mo` CLI non-interactively:
+# `mo purge --dry-run` lists nothing without a terminal, and `mo installer
+# --dry-run` renders a paginated TUI. But the *logic* is all in sourceable shell
+# libraries, so dig sources those and calls Mole's own functions directly.
+#
+# This matters because dig must find and remove exactly what Mole would. An
+# earlier version of dig reimplemented the scan with its own list of build
+# directories and its own age threshold, and diverged badly: it knew 13 of
+# Mole's 34 purge targets, excluded `vendor` and `Pods` that Mole includes,
+# missed the project-indicator requirement entirely, and searched 3 of Mole's 9
+# installer locations. Nothing here defines policy — every target list, search
+# path, exclusion rule and deletion routine belongs to Mole, and dig inherits
+# whatever the installed version says.
+#
+# Usage:
+#   mole-bridge.sh <libexec> targets
+#   mole-bridge.sh <libexec> purge-scan
+#   mole-bridge.sh <libexec> installer-scan
+#   mole-bridge.sh <libexec> remove <permanent|trash>   # paths on stdin, NUL-separated
+#
+# Scan output is one record per line: <size-kb>\t<path>
+
+set -uo pipefail
+
+LIBEXEC="${1:?libexec path required}"
+COMMAND="${2:?command required}"
+
+[ -d "$LIBEXEC/lib/clean" ] || { echo "not a Mole libexec: $LIBEXEC" >&2; exit 2; }
+
+# Mole's libraries expect these to be set by the dispatcher.
+export CORE_LIB_DIR="$LIBEXEC/lib/core"
+export PROJECT_LIB_DIR="$LIBEXEC/lib/clean"
+export MOLE_LIB_DIR="$LIBEXEC/lib"
+export NO_COLOR=1
+
+# Quiet: Mole's libs chatter to stderr on first run (discovering directories,
+# writing config). dig surfaces its own progress, and a stray line here would
+# end up parsed as a candidate.
+source "$LIBEXEC/lib/core/common.sh" >/dev/null 2>&1
+source "$LIBEXEC/lib/clean/project.sh" >/dev/null 2>&1
+
+emit_with_sizes() {
+    # Reads paths on stdin, emits "<size-kb>\t<path>" using Mole's own sizer so
+    # the numbers match what the CLI would report.
+    while IFS= read -r path; do
+        [ -n "$path" ] || continue
+        [ -e "$path" ] || continue
+        local kb=0
+        # Mole's sizer is directory-only and returns 0 for a regular file, which
+        # matters here because installers are files. Use it for directories so
+        # purge totals match the CLI, and du for everything else.
+        if [ -d "$path" ] && declare -F get_dir_size_kb >/dev/null 2>&1; then
+            kb=$(get_dir_size_kb "$path" 2>/dev/null || echo 0)
+        fi
+        if [ -z "$kb" ] || [ "$kb" = "0" ]; then
+            kb=$(du -sk "$path" 2>/dev/null | cut -f1)
+        fi
+        printf '%s\t%s\n' "${kb:-0}" "$path"
+    done
+}
+
+case "$COMMAND" in
+
+targets)
+    printf '%s\n' "${PURGE_TARGETS[@]}"
+    ;;
+
+purge-scan)
+    load_purge_config >/dev/null 2>&1
+    raw=$(mktemp "${TMPDIR:-/tmp}/dig-purge.XXXXXX")
+    combined=$(mktemp "${TMPDIR:-/tmp}/dig-purge-all.XXXXXX")
+    trap 'rm -f "$raw" "$raw.raw" "$combined"' EXIT
+
+    for search_path in "${PURGE_SEARCH_PATHS[@]}"; do
+        [ -d "$search_path" ] || continue
+        : > "$raw"
+        scan_purge_targets "$search_path" "$raw" >/dev/null 2>&1
+        [ -s "$raw" ] && cat "$raw" >> "$combined"
+    done
+
+    # Mole's own post-filters: drop artifacts nested inside other artifacts, and
+    # anything its protection rules exclude (the `bin`/`vendor` guards).
+    result=$(cat "$combined" 2>/dev/null)
+    if declare -F filter_nested_artifacts >/dev/null 2>&1; then
+        result=$(printf '%s\n' "$result" | filter_nested_artifacts 2>/dev/null || printf '%s\n' "$result")
+    fi
+    if declare -F filter_protected_artifacts >/dev/null 2>&1; then
+        result=$(printf '%s\n' "$result" | filter_protected_artifacts 2>/dev/null || printf '%s\n' "$result")
+    fi
+    printf '%s\n' "$result" | grep -v '^$' | sort -u | emit_with_sizes
+    ;;
+
+installer-scan)
+    # installer.sh is a command script, not a library: sourcing it runs main()
+    # and drops into the interactive selector. Its guard is MOLE_TEST_MODE —
+    # note that purge.sh uses MOLE_SKIP_MAIN for the same job, so the two are
+    # not interchangeable.
+    export MOLE_TEST_MODE=1
+    source "$LIBEXEC/bin/installer.sh" >/dev/null 2>&1
+
+    declare -F scan_all_installers >/dev/null 2>&1 || {
+        echo "scan_all_installers unavailable" >&2
+        exit 3
+    }
+    # Takes no arguments and prints one path per line to stdout.
+    scan_all_installers 2>/dev/null | grep -v '^$' | sort -u | emit_with_sizes
+    ;;
+
+remove)
+    mode="${3:-trash}"
+    case "$mode" in
+        trash|permanent) ;;
+        *) echo "invalid mode: $mode" >&2; exit 2 ;;
+    esac
+    export MOLE_DELETE_MODE="$mode"
+
+    # Mole's safe_remove validates the path, honours the user's whitelist, and
+    # records the deletion in the history log — none of which dig should be
+    # reimplementing. Exit status per path is reported back so the UI can show
+    # partial failures.
+    while IFS= read -r -d '' path; do
+        [ -n "$path" ] || continue
+        if safe_remove "$path" true 2>/dev/null; then
+            printf 'ok\t%s\n' "$path"
+        else
+            printf 'fail\t%s\n' "$path"
+        fi
+    done
+    ;;
+
+*)
+    echo "unknown command: $COMMAND" >&2
+    exit 2
+    ;;
+esac

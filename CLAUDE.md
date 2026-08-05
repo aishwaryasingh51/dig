@@ -57,8 +57,9 @@ fact over adding a check that guards it.
 
 A native macOS app that drives [tw93/Mole](https://github.com/tw93/Mole) (`mo`),
 an open-source cleanup CLI. Mole does the scanning and deleting; dig provides a
-SwiftUI interface. dig never reimplements Mole's cleanup logic — with two
-deliberate exceptions, noted under *Purge and Installers* below.
+SwiftUI interface. **dig never reimplements Mole's cleanup logic.** Where a
+command cannot be driven through `mo` non-interactively, dig sources Mole's
+shell libraries and calls its functions — it does not write its own version.
 
 ## Layout
 
@@ -81,7 +82,8 @@ DigKit/              Swift package — all CLI logic, no UI
     Process/         MoleProcess (one-shot), MoleStream (streaming)
     Models/          Codable models for the CLI's JSON
     Parsing/         clean-list.txt parser
-    Runtime/         MoleLocator, WhitelistManager, DiskScanner, TrashRemover
+    Runtime/         MoleLocator, WhitelistManager, MoleScanner, ScanCandidate
+    Resources/       mole-bridge.sh — sources Mole's libs, calls its functions
     Support/         ByteString, HardwareTopology, DeviceCapability,
                      DisplayProfile, TreemapLayout
   Tests/DigKitTests/
@@ -178,16 +180,25 @@ Where dig deletes anything itself (Purge, Installers), it goes through
 not appear anywhere in that path. Partial failures are reported per item rather
 than collapsing the whole run.
 
-### 6. `DiskScanner`'s artifact list stays conservative
+### 6. dig never defines what to clean — Mole does
 
-Every entry in `artifactDirectories` must be something a build tool regenerates
-from source. `.git`, `vendor` and `Pods` are excluded on purpose — a wrong entry
-means deleting work, and Trash recovery is a backstop, not a licence. There is a
-test asserting those never appear.
+**No policy about what to find or remove may live in dig.** Target lists, search
+paths, exclusion rules, age handling and the deletion routine all belong to Mole.
+dig is a front end; if it decides for itself, it shows the user a different set
+of files from the ones the CLI cleans, which is the one thing it must never do.
 
-The scanner also must not descend into a matched artifact: a nested
-`node_modules` is already counted in its parent's size, and listing both would
-let the user "free" more bytes than exist.
+Purge and Installers cannot be driven through `mo` non-interactively, so
+`mole-bridge.sh` sources Mole's shell libraries and calls its own
+`scan_purge_targets`, `filter_nested_artifacts`, `filter_protected_artifacts`,
+`scan_all_installers` and `safe_remove` (with `MOLE_DELETE_MODE=trash`).
+
+This invariant exists because dig broke it once. An earlier `DiskScanner`
+reimplemented the scan and knew 13 of Mole's 34 purge targets, *excluded*
+`vendor` and `Pods` that Mole includes, invented a 7-day age filter Mole does not
+apply at scan time, had no project-indicator requirement, and searched 3 of
+Mole's 9 installer locations. `MoleScannerTests` now parses
+`MOLE_PURGE_TARGETS` out of Mole's own source and fails if dig's list diverges,
+so upstream can add a target and dig inherits it with no code change.
 
 ### 7. `RootView`'s switch stays exhaustive
 
@@ -207,12 +218,16 @@ because a `default` swallowed them.
   deletion. These are the only places dig deletes.
 - **`status --watch` emits compact NDJSON**; one-shot `status` emits indented
   JSON. Line-splitting applies only to the former.
-- **`purge` and `installer` cannot be enumerated from the CLI.**
-  `mo purge --dry-run` lists nothing without a TTY — the candidates only exist
-  inside the interactive selector — and `mo installer --dry-run` renders a
-  paginated TUI. `DiskScanner` walks the filesystem instead, using Mole's own
-  `purge_paths` for roots. `mo optimize --dry-run`, by contrast, *does* work
-  non-interactively.
+- **`purge` and `installer` cannot be enumerated from the CLI**, but their logic
+  is sourceable. `mo purge --dry-run` lists nothing without a TTY and
+  `mo installer --dry-run` renders a paginated TUI — so `mole-bridge.sh` sources
+  the libraries and calls the functions directly. `mo optimize --dry-run`, by
+  contrast, *does* work non-interactively.
+- **The two scripts guard `main` with different variables.** `purge.sh` uses
+  `MOLE_SKIP_MAIN`; `installer.sh` uses `MOLE_TEST_MODE`. Sourcing either with
+  the wrong one runs the interactive UI.
+- **`get_dir_size_kb` is directory-only** and returns 0 for a regular file, which
+  matters because installers are files. The bridge falls back to `du`.
 - **`URL.path(percentEncoded:)` appends a trailing slash for directory URLs**
   but not files. `ScanCandidate` normalises it; anything else building paths
   from `contentsOfDirectory` must too.

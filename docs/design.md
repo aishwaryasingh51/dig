@@ -182,7 +182,7 @@ Clean, Apps, Purge and Installers can remove files. They follow one shape:
    |---|---|---|
    | Clean | everything **ticked** | Mole deletes; unticking is the only way to protect something, so the ticked state mirrors what would happen anyway |
    | Apps | n/a — one app at a time | |
-   | Purge, Installers | everything **unticked** | dig deletes these itself, and they are the user's own project directories and downloads rather than caches. Nothing is staged for removal until they choose it |
+   | Purge, Installers | everything **unticked** | these are the user's own project directories and downloads rather than caches. Nothing is staged for removal until they choose it |
 
    This asymmetry is deliberate. Ticking everything by default is honest when it
    reflects what the tool would do without you; it is presumptuous when dig is

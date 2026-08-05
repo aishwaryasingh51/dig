@@ -1,0 +1,200 @@
+import Foundation
+
+/// Enumerates and removes Purge and Installer candidates **using Mole's own
+/// code**.
+///
+/// ## Why this exists in this shape
+///
+/// Neither command can be driven through the `mo` CLI non-interactively:
+/// `mo purge --dry-run` lists nothing without a terminal, and
+/// `mo installer --dry-run` renders a paginated TUI. The obvious workaround —
+/// reimplementing the scan in Swift — is what dig did first, and it diverged
+/// immediately:
+///
+/// | | dig's own version | Mole |
+/// |---|---|---|
+/// | purge targets | 13 | 34 |
+/// | `vendor`, `Pods` | excluded | included |
+/// | project-indicator requirement | none | `package.json`, `.git`, … |
+/// | age threshold | invented 7 days | classified separately, not a scan filter |
+/// | installer paths | 3 | 9 |
+/// | installer extensions | 4 | 6, incl. content-inspected `.zip` |
+///
+/// dig would have shown a different set of files from the ones Mole cleans,
+/// which is the one thing a front end must never do.
+///
+/// The logic is all in sourceable shell libraries, so `mole-bridge.sh` sources
+/// them and calls Mole's own `scan_purge_targets`, `filter_nested_artifacts`,
+/// `filter_protected_artifacts`, `scan_all_installers` and `safe_remove`.
+/// **No policy lives in dig**: every target list, search path, exclusion rule
+/// and deletion routine belongs to Mole, and dig inherits whatever the installed
+/// version says — including after the CLI updates itself.
+public struct MoleScanner: Sendable {
+
+    public enum Kind: Sendable {
+        case artifacts
+        case installers
+
+        var bridgeCommand: String {
+            switch self {
+            case .artifacts: "purge-scan"
+            case .installers: "installer-scan"
+            }
+        }
+    }
+
+    /// How Mole should remove things. Trash is recoverable and is what dig uses.
+    public enum RemovalMode: String, Sendable {
+        case trash
+        case permanent
+    }
+
+    public let executable: URL
+    public let home: URL
+
+    public init(executable: URL, home: URL = URL(filePath: NSHomeDirectory())) {
+        self.executable = executable
+        self.home = home
+    }
+
+    // MARK: - Locating Mole's libraries
+
+    /// Mole's `libexec`, which holds the shell libraries.
+    ///
+    /// The Homebrew build writes an absolute `SCRIPT_DIR` into the dispatcher,
+    /// so reading it back is authoritative regardless of install layout. Falls
+    /// back to the conventional `../libexec` beside the resolved binary.
+    public func locateLibexec() -> URL? {
+        let resolved = executable.resolvingSymlinksInPath()
+
+        if let script = try? String(contentsOf: resolved, encoding: .utf8) {
+            for line in script.split(separator: "\n").prefix(40) {
+                guard line.hasPrefix("SCRIPT_DIR=") else { continue }
+                let value = line
+                    .dropFirst("SCRIPT_DIR=".count)
+                    .trimmingCharacters(in: CharacterSet(charactersIn: "'\" "))
+                if !value.isEmpty, !value.contains("$") {
+                    let url = URL(filePath: value)
+                    if FileManager.default.fileExists(
+                        atPath: url.appending(path: "lib/clean").path(percentEncoded: false)
+                    ) { return url }
+                }
+            }
+        }
+
+        let fallback = resolved
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appending(path: "libexec")
+        return FileManager.default.fileExists(
+            atPath: fallback.appending(path: "lib/clean").path(percentEncoded: false)
+        ) ? fallback : nil
+    }
+
+    /// The bridge script, shipped as a package resource.
+    static var bridgeURL: URL? {
+        Bundle.module.url(forResource: "mole-bridge", withExtension: "sh")
+    }
+
+    // MARK: - Scanning
+
+    public enum ScannerError: Error, CustomStringConvertible {
+        case libexecNotFound
+        case bridgeMissing
+        case failed(String)
+
+        public var description: String {
+            switch self {
+            case .libexecNotFound:
+                "dig could not find Mole's support files next to the `mo` command."
+            case .bridgeMissing:
+                "dig's Mole bridge script is missing from the app bundle."
+            case .failed(let message):
+                "Mole's scan did not complete: \(message)"
+            }
+        }
+    }
+
+    /// Mole's purge target list, for display and for tests that check dig has
+    /// not started keeping its own copy.
+    public func purgeTargets() async throws -> [String] {
+        try await run("targets").split(separator: "\n").map(String.init)
+    }
+
+    public func scan(_ kind: Kind) async throws -> [ScanCandidate] {
+        let output = try await run(kind.bridgeCommand)
+        return output.split(separator: "\n").compactMap { line in
+            // "<size-kb>\t<path>"
+            let parts = line.split(separator: "\t", maxSplits: 1)
+            guard parts.count == 2 else { return nil }
+            let kb = Int(parts[0]) ?? 0
+            let path = String(parts[1])
+            guard !path.isEmpty else { return nil }
+
+            let url = URL(filePath: path)
+            let attributes = try? FileManager.default.attributesOfItem(atPath: path)
+            return ScanCandidate(
+                path: path,
+                name: url.lastPathComponent,
+                container: url.deletingLastPathComponent().lastPathComponent,
+                kind: kind == .artifacts ? "build artifact" : "installer",
+                bytes: kb * 1_024,
+                modified: attributes?[.modificationDate] as? Date ?? .distantPast
+            )
+        }
+        .sorted { $0.bytes > $1.bytes }
+    }
+
+    // MARK: - Removal
+
+    public struct RemovalOutcome: Sendable {
+        public let removed: [ScanCandidate]
+        public let failed: [ScanCandidate]
+
+        public var removedBytes: Int { removed.reduce(0) { $0 + $1.bytes } }
+        public var allSucceeded: Bool { failed.isEmpty }
+    }
+
+    /// Removes via Mole's `safe_remove`, which validates the path, honours the
+    /// user's whitelist and writes the deletion to Mole's history log. dig does
+    /// not delete these itself — it asks Mole to, in trash mode.
+    public func remove(
+        _ candidates: [ScanCandidate],
+        mode: RemovalMode = .trash
+    ) async throws -> RemovalOutcome {
+        guard !candidates.isEmpty else { return RemovalOutcome(removed: [], failed: []) }
+
+        let stdin = candidates.map(\.path).joined(separator: "\0") + "\0"
+        let output = try await run("remove", mode.rawValue, stdin: stdin)
+
+        var succeeded: Set<String> = []
+        for line in output.split(separator: "\n") {
+            let parts = line.split(separator: "\t", maxSplits: 1)
+            guard parts.count == 2, parts[0] == "ok" else { continue }
+            succeeded.insert(String(parts[1]))
+        }
+        return RemovalOutcome(
+            removed: candidates.filter { succeeded.contains($0.path) },
+            failed: candidates.filter { !succeeded.contains($0.path) }
+        )
+    }
+
+    // MARK: - Bridge
+
+    private func run(_ arguments: String..., stdin: String? = nil) async throws -> String {
+        guard let libexec = locateLibexec() else { throw ScannerError.libexecNotFound }
+        guard let bridge = Self.bridgeURL else { throw ScannerError.bridgeMissing }
+
+        let output = try await MoleProcess.run(
+            MoleInvocation(
+                executable: URL(filePath: "/bin/bash"),
+                arguments: [bridge.path(percentEncoded: false),
+                            libexec.path(percentEncoded: false)] + arguments,
+                environmentOverrides: ["HOME": home.path(percentEncoded: false)],
+                standardInput: stdin
+            )
+        )
+        guard output.succeeded else { throw ScannerError.failed(output.stderr) }
+        return output.stdoutText
+    }
+}

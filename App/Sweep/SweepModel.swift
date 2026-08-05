@@ -2,19 +2,17 @@ import Foundation
 import Observation
 import DigKit
 
-/// Shared model for the two screens where dig removes things itself: Purge
-/// (build artifacts) and Installers (leftover disk images and packages).
+/// Shared model for Purge (build artifacts) and Installers.
 ///
-/// Both scan natively rather than through the CLI. `mo purge --dry-run` lists
-/// nothing without a terminal, and `mo installer --dry-run` renders a paginated
-/// TUI — either would mean showing the user a subset while implying it was
-/// everything. See `DiskScanner` for the full reasoning.
+/// Both go through `MoleScanner`, which sources Mole's own shell libraries and
+/// calls its scan and removal functions. Neither command can be driven through
+/// the `mo` CLI non-interactively, but none of the *policy* lives here: the
+/// target list, search paths, exclusion rules and the deletion itself are all
+/// Mole's, so dig finds and removes exactly what the CLI would.
 ///
-/// Selection is direct here, not inverted as in Clean: dig performs the removal,
-/// so the ticked set is what gets trashed. Everything starts **unticked** —
-/// the opposite of Clean, because these are the user's own project directories
-/// and downloads rather than caches, and nothing should be staged for removal
-/// until they say so.
+/// Selection is direct here, not inverted as in Clean: the ticked set is what
+/// gets removed. Everything starts **unticked**, because these are the user's
+/// own project directories and downloads rather than caches.
 @Observable
 @MainActor
 final class SweepModel {
@@ -61,8 +59,11 @@ final class SweepModel {
     private(set) var candidates: [ScanCandidate] = []
     private(set) var selected: Set<String> = []
 
-    init(kind: Kind) {
+    private let scanner: MoleScanner
+
+    init(kind: Kind, client: MoleClient) {
         self.kind = kind
+        self.scanner = MoleScanner(executable: client.executable, home: client.home)
     }
 
     var selectedCandidates: [ScanCandidate] {
@@ -88,13 +89,12 @@ final class SweepModel {
     func scan() async {
         phase = .scanning
         selected = []
-        switch kind {
-        case .artifacts:
-            candidates = await DiskScanner.scanArtifacts(roots: DiskScanner.purgeRoots())
-        case .installers:
-            candidates = await DiskScanner.scanInstallers(roots: DiskScanner.installerRoots())
+        do {
+            candidates = try await scanner.scan(kind == .artifacts ? .artifacts : .installers)
+            phase = .ready
+        } catch {
+            phase = .failed(String(describing: error))
         }
-        phase = .ready
     }
 
     func removeSelected() async {
@@ -102,15 +102,22 @@ final class SweepModel {
         let batch = selectedCandidates
         phase = .removing
 
-        let outcome = await TrashRemover.trash(batch)
-        candidates.removeAll { candidate in outcome.trashed.contains { $0.path == candidate.path } }
-        selected = Set(outcome.failed.map(\.candidate.path))
-
-        phase = .done(
-            trashed: outcome.trashed.count,
-            bytes: outcome.trashedBytes,
-            failed: outcome.failed.count
-        )
+        do {
+            // Trash mode: Mole's safe_remove validates the path, honours the
+            // whitelist and logs the removal to its own history.
+            let outcome = try await scanner.remove(batch, mode: .trash)
+            candidates.removeAll { candidate in
+                outcome.removed.contains { $0.path == candidate.path }
+            }
+            selected = Set(outcome.failed.map(\.path))
+            phase = .done(
+                trashed: outcome.removed.count,
+                bytes: outcome.removedBytes,
+                failed: outcome.failed.count
+            )
+        } catch {
+            phase = .failed(String(describing: error))
+        }
     }
 
     func acknowledge() { phase = .ready }

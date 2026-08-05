@@ -1,0 +1,167 @@
+import Foundation
+import Testing
+@testable import DigKit
+
+/// dig must find exactly what Mole finds. An earlier version reimplemented the
+/// scan and diverged — 13 of Mole's 34 purge targets, `vendor` and `Pods`
+/// wrongly excluded, no project-indicator requirement, 3 of 9 installer
+/// locations. These tests compare dig against the installed CLI rather than
+/// against dig's own idea of what a build artifact is.
+@Suite("MoleScanner", .enabled(if: MoleLocator().locate() != nil))
+struct MoleScannerTests {
+
+    private var scanner: MoleScanner {
+        get throws {
+            let source = try #require(MoleLocator().locate(), "no mo installed")
+            return MoleScanner(executable: source.executable)
+        }
+    }
+
+    @Test("finds Mole's support libraries from the mo on PATH")
+    func locatesLibexec() throws {
+        let libexec = try #require(try scanner.locateLibexec())
+        #expect(FileManager.default.fileExists(
+            atPath: libexec.appending(path: "lib/clean/purge_shared.sh")
+                .path(percentEncoded: false)
+        ))
+    }
+
+    @Test("the bridge script ships in the bundle")
+    func bridgeIsBundled() throws {
+        let bridge = try #require(MoleScanner.bridgeURL)
+        #expect(FileManager.default.isReadableFile(atPath: bridge.path(percentEncoded: false)))
+    }
+
+    /// The load-bearing test. dig reads the target list out of Mole rather than
+    /// keeping one, so this asserts against Mole's file on disk — if upstream
+    /// adds a target, dig gets it with no code change and this still passes.
+    @Test("purge targets come from Mole, not from dig")
+    func targetsMatchMole() async throws {
+        let scanner = try scanner
+        let libexec = try #require(try scanner.locateLibexec())
+
+        let shared = try String(
+            contentsOf: libexec.appending(path: "lib/clean/purge_shared.sh"),
+            encoding: .utf8
+        )
+        // Parse MOLE_PURGE_TARGETS out of Mole's own source. The array closes on
+        // a line that is just ")" — stopping at the first ")" character instead
+        // truncates at the comment "# Python (pytest)".
+        let start = try #require(shared.range(of: "readonly MOLE_PURGE_TARGETS=("))
+        let expected = Set(
+            shared[start.upperBound...]
+                .split(separator: "\n")
+                .prefix { $0.trimmingCharacters(in: .whitespaces) != ")" }
+                .compactMap { line -> String? in
+                    guard let open = line.firstIndex(of: "\""),
+                          let close = line[line.index(after: open)...].firstIndex(of: "\"")
+                    else { return nil }
+                    return String(line[line.index(after: open)..<close])
+                }
+        )
+
+        let actual = Set(try await scanner.purgeTargets())
+
+        #expect(actual == expected, "dig's targets diverged from Mole's")
+        #expect(actual.count > 30, "sanity: Mole ships ~34 targets")
+        // The specific ones dig previously got wrong.
+        #expect(actual.contains("vendor"))
+        #expect(actual.contains("Pods"))
+        #expect(actual.contains("DerivedData"))
+        #expect(actual.contains(".build"))
+    }
+
+    @Test("purge scan returns candidates with real sizes")
+    func purgeScan() async throws {
+        let found = try await scanner.scan(.artifacts)
+
+        // Cannot assert a count — it depends on the machine. Assert the shape.
+        for candidate in found {
+            #expect(!candidate.path.isEmpty)
+            #expect(candidate.path.hasPrefix("/"))
+            #expect(!candidate.path.hasSuffix("/"))
+            #expect(FileManager.default.fileExists(atPath: candidate.path))
+            #expect(candidate.bytes > 0, "\(candidate.path) reported zero bytes")
+        }
+        #expect(found.map(\.bytes) == found.map(\.bytes).sorted(by: >), "largest first")
+    }
+
+    @Test("installer scan returns files with real sizes")
+    func installerScan() async throws {
+        let found = try await scanner.scan(.installers)
+
+        for candidate in found {
+            #expect(FileManager.default.fileExists(atPath: candidate.path))
+            #expect(candidate.bytes > 0, "\(candidate.path) reported zero bytes")
+            // Mole's own extension set, including .xip and content-checked .zip.
+            let ext = URL(filePath: candidate.path).pathExtension.lowercased()
+            #expect(["dmg", "pkg", "mpkg", "iso", "xip", "zip"].contains(ext), "unexpected: \(ext)")
+        }
+    }
+
+    /// Sizes must match what the CLI would report, or the totals dig shows are
+    /// its own invention.
+    @Test("reported sizes match the filesystem")
+    func sizesAreReal() async throws {
+        let found = try await scanner.scan(.artifacts)
+        guard let candidate = found.first else { return }
+
+        let process = Foundation.Process()
+        process.executableURL = URL(filePath: "/usr/bin/du")
+        process.arguments = ["-sk", candidate.path]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        let data = (try? pipe.fileHandleForReading.readToEnd()) ?? Data()
+        process.waitUntilExit()
+
+        let kb = Int(
+            String(decoding: data, as: UTF8.self)
+                .split(separator: "\t").first?
+                .trimmingCharacters(in: .whitespaces) ?? "0"
+        ) ?? 0
+
+        // Within 5%: du and Mole's sizer can differ slightly on sparse files.
+        let ratio = Double(candidate.bytes) / Double(max(kb * 1_024, 1))
+        #expect(ratio > 0.95 && ratio < 1.05, "dig says \(candidate.bytes)B, du says \(kb * 1024)B")
+    }
+
+    @Test("removing nothing is a no-op that does not invoke Mole")
+    func emptyRemoval() async throws {
+        let outcome = try await scanner.remove([])
+        #expect(outcome.allSucceeded)
+        #expect(outcome.removed.isEmpty)
+        #expect(outcome.removedBytes == 0)
+    }
+
+    /// Removal goes through Mole's `safe_remove` in trash mode, so it is
+    /// recoverable and gets logged to Mole's history like any other removal.
+    @Test("removal delegates to Mole and is recoverable")
+    func removalUsesMole() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appending(path: "dig-molescan-\(UUID().uuidString)")
+        let victim = root.appending(path: "node_modules")
+        try FileManager.default.createDirectory(at: victim, withIntermediateDirectories: true)
+        try Data(repeating: 7, count: 4_096).write(to: victim.appending(path: "blob.bin"))
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let candidate = ScanCandidate(
+            path: victim.path(percentEncoded: false), name: "node_modules",
+            container: "dig-molescan", kind: "build artifact",
+            bytes: 4_096, modified: Date()
+        )
+
+        let outcome = try await scanner.remove([candidate], mode: .trash)
+
+        #expect(outcome.allSucceeded, "Mole refused: \(outcome.failed.map(\.path))")
+        #expect(!FileManager.default.fileExists(atPath: candidate.path))
+
+        // Tidy up whatever landed in the Trash.
+        if let trash = try? FileManager.default.url(
+            for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false
+        ) {
+            try? FileManager.default.removeItem(at: trash.appending(path: "node_modules"))
+        }
+    }
+}

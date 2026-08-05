@@ -25,8 +25,8 @@ Last updated: 2026-08-05 · macOS 26.6 · Xcode 26.6 · Mole CLI 1.48.1
 | | |
 |---|---|
 | Build | ✅ `BUILD SUCCEEDED`, arm64, macOS 26.0 target |
-| Tests | ✅ 100 passing in 14 suites (~30s), plus 3 opt-in live tests |
-| Commits | 10 · pushed to `aishwaryasingh51/dig` (private) |
+| Tests | ✅ 93 passing in 13 suites (~31s), plus 3 opt-in live tests |
+| Commits | 11 · pushed to `aishwaryasingh51/dig` (private) |
 | Sections shipped | **8 of 8** — every sidebar item works |
 | App icon | ✅ shovel, verified rendering via Launch Services |
 
@@ -134,10 +134,12 @@ meaning is worse than none.
 
 ### M10 — Purge + Installers ✅
 
-- ✅ `DiskScanner` — native enumeration; CLI cannot enumerate non-interactively 🔬
-- ✅ `TrashRemover` — Trash only, partial-failure reporting
+- ✅ `mole-bridge.sh` — sources Mole's libs, calls its own scan/remove functions 🔬
+- ✅ `MoleScanner` — no cleaning policy in dig; all of it inherited from Mole
+- ✅ Removal via Mole's `safe_remove` with `MOLE_DELETE_MODE=trash`
 - ✅ Shared `SweepView`; nothing selected by default
-- ✅ 15 tests, incl. "never offers source, .git, vendor or Pods"
+- ✅ Test parses `MOLE_PURGE_TARGETS` from Mole's source and fails on divergence
+- ⚠️ Superseded a Swift reimplementation that diverged badly — see findings
 
 ### M11 — History ✅
 
@@ -179,6 +181,10 @@ comment at the relevant code.
 | `URL.path(percentEncoded:)` appends a trailing slash for directory URLs but not files | `ScanCandidate.init` |
 | The on-device model invents deletion consequences, and even when grounded can invert them | `PathKnowledge` |
 | Apple Intelligence is enabled here — `SystemLanguageModel.default.availability` is `.available` | `PathKnowledge` |
+| Mole's purge/installer logic is **sourceable**: dig calls its functions instead of reimplementing them | `mole-bridge.sh` |
+| Reimplementing Mole's scan diverged immediately — 13 of 34 targets, wrong exclusions, 3 of 9 installer paths | `MoleScanner` |
+| `purge.sh` guards main with `MOLE_SKIP_MAIN`, `installer.sh` with `MOLE_TEST_MODE` | `mole-bridge.sh` |
+| `get_dir_size_kb` returns 0 for regular files — installers need `du` | `mole-bridge.sh` |
 
 ---
 
@@ -193,7 +199,8 @@ comment at the relevant code.
 | Root helper abused by another process | ⏳ Signature validation not yet written — must land with M9 |
 | Leaked child processes | ✅ Mitigated — `MoleWatch` + 2 lifetime tests |
 | Docs drifting behind the code | ✅ Mitigated — `Stop` hook now catches committed drift; README no longer duplicates status |
-| Purge deleting something not regenerable | ✅ Mitigated — conservative allow-list, Trash-only, test asserting `.git`/`vendor`/`Pods` never appear |
+| Purge deleting something not regenerable | ✅ Mitigated — Mole's own targets, exclusions and `safe_remove`; trash mode; divergence test |
+| dig's behaviour drifting from the CLI's | ✅ Mitigated — no cleaning policy in dig; test fails if the target lists differ |
 
 ---
 

@@ -79,9 +79,9 @@ struct RootView: View {
         case .apps:
             AppsView(client: client)
         case .purge:
-            SweepView(kind: .artifacts)
+            SweepView(kind: .artifacts, client: client)
         case .installers:
-            SweepView(kind: .installers)
+            SweepView(kind: .installers, client: client)
         case .optimize:
             OptimizeView(client: client)
         case .history:

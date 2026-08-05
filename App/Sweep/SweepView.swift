@@ -5,8 +5,8 @@ import DigKit
 struct SweepView: View {
     @State private var model: SweepModel
 
-    init(kind: SweepModel.Kind) {
-        _model = State(initialValue: SweepModel(kind: kind))
+    init(kind: SweepModel.Kind, client: MoleClient) {
+        _model = State(initialValue: SweepModel(kind: kind, client: client))
     }
 
     var body: some View {

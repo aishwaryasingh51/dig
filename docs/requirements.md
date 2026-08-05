@@ -71,24 +71,23 @@ stdin. Dry-run preview before any removal.
 
 ### F6 — Purge and Installers · shipped
 
-Both CLI commands are TUI-locked, so dig does the work itself. **Deletion is to
-the Trash only** — always recoverable, never `removeItem`.
+Both CLI commands are TUI-locked, so dig cannot drive them through `mo`. It
+drives **Mole's own shell functions** instead: `mole-bridge.sh` sources
+`lib/clean/project.sh` and `bin/installer.sh` and calls `scan_purge_targets`,
+`filter_nested_artifacts`, `filter_protected_artifacts`, `scan_all_installers`
+and `safe_remove`.
 
-**Enumeration is native, not scraped from `--dry-run`.** The original plan was to
-parse the dry runs; testing both against a non-TTY stdin showed that cannot be
-correct:
+**No cleaning policy may live in dig.** Target lists, search paths, exclusion
+rules and the deletion routine are Mole's, so dig finds and removes exactly what
+the CLI would — including after the CLI updates itself.
 
-- `mo purge --dry-run` lists nothing at all without a terminal — it prints
-  "No items selected" and exits, because the candidate list only exists inside
-  the interactive selector.
-- `mo installer --dry-run` renders a paginated TUI with cursor control, so
-  scraping would capture the first page only.
+An earlier implementation reimplemented the scan in Swift and diverged badly: 13
+of 34 purge targets, `vendor` and `Pods` wrongly excluded, an invented age
+filter, no project-indicator requirement, 3 of 9 installer locations. A test now
+parses `MOLE_PURGE_TARGETS` out of Mole's source and fails if dig's list drifts.
 
-Either would show the user a subset while implying it was everything, which
-violates N2. `DiskScanner` walks the filesystem instead, using Mole's own
-`purge_paths` config for roots. Its artifact list is deliberately conservative:
-only directories a build tool regenerates from source, never `.git`, `vendor` or
-`Pods`.
+Removal runs with `MOLE_DELETE_MODE=trash`, so it is recoverable, and it inherits
+Mole's path validation, whitelist handling and history logging.
 
 ### F7 — Optimize · shipped (unprivileged)
 
