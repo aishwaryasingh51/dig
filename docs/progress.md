@@ -25,8 +25,8 @@ Last updated: 2026-08-05 · macOS 26.6 · Xcode 26.6 · Mole CLI 1.48.1
 | | |
 |---|---|
 | Build | ✅ `BUILD SUCCEEDED`, arm64, macOS 26.0 target |
-| Tests | ✅ 88 passing in 13 suites (~33s), plus 3 opt-in live tests |
-| Commits | 9 · pushed to `aishwaryasingh51/dig` (private) |
+| Tests | ✅ 100 passing in 14 suites (~30s), plus 3 opt-in live tests |
+| Commits | 10 · pushed to `aishwaryasingh51/dig` (private) |
 | Sections shipped | **8 of 8** — every sidebar item works |
 | App icon | ✅ shovel, verified rendering via Launch Services |
 
@@ -92,14 +92,26 @@ The flagship. What mole.fit charges for.
 - ✅ Uninstall behind a mandatory dry-run preview
 - 🔬 Both CLI paths verified working
 
-### M7 — Foundation Models ⏳
+### M7 — Explanations 🚧
 
-On-device, scaled by `DeviceCapability`. Chosen uses:
+- ✅ `PathKnowledge` — reviewed table, 100% coverage of the 132 real candidates
+- ✅ Confidence shown per entry: checked · from its location · unrecognised
+- ✅ Popover on every Clean row; VoiceOver reads the explanation
+- ❌ **On-device model rejected for this use** — see below 🔬
+- ⏳ Model still viable for cleanup summaries (past tense, nothing riding on it)
+- ⏳ Model still viable for natural-language Analyze search
 
-- ⏳ Explain what each clean candidate is and what removing it costs
-- ⏳ Natural-language disk search over Analyze results (uses `last_access`)
-- ⏳ Plain-language summary of a completed cleanup
-- 🔬 `SystemLanguageModel.availability` / `LanguageModelSession.respond` present in SDK
+**Why the model was rejected here.** `SystemLanguageModel` is available on this
+machine and answers in 1.3–2.4s, but it invented consequences with complete
+confidence. It claimed clearing Safari's cache "will remove your saved browsing
+history, cookies" — history is `~/Library/Safari/History.db`, cookies
+`~/Library/Cookies`, neither in Caches. It claimed clearing Homebrew's cache
+"will remove all of your Homebrew packages" — packages are in
+`/opt/homebrew/Cellar`, untouched. It marked all three samples unsafe, including
+a 23 MB download cache. Grounding it in supplied facts stopped the invention but
+it still *inverted* a consequence, describing the pre-deletion state as the
+post-deletion one. On a screen for deciding what to delete, prose that can flip
+meaning is worse than none.
 
 ### M8 — GPU work ⏳
 
@@ -165,6 +177,8 @@ comment at the relevant code.
 | `purge --dry-run` lists nothing without a TTY; `installer --dry-run` paginates. Neither can be scraped correctly | `DiskScanner` |
 | `optimize --dry-run` *does* work non-interactively, so Optimize ships before the helper | `OptimizeView` |
 | `URL.path(percentEncoded:)` appends a trailing slash for directory URLs but not files | `ScanCandidate.init` |
+| The on-device model invents deletion consequences, and even when grounded can invert them | `PathKnowledge` |
+| Apple Intelligence is enabled here — `SystemLanguageModel.default.availability` is `.available` | `PathKnowledge` |
 
 ---
 

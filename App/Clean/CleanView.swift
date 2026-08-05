@@ -164,6 +164,10 @@ private struct CandidateRow: View {
     let isSelected: Bool
     let toggle: () -> Void
 
+    @State private var showingExplanation = false
+
+    private var explanation: PathExplanation { PathKnowledge.explain(candidate.path) }
+
     var body: some View {
         HStack(spacing: 12) {
             Toggle(isOn: Binding(get: { isSelected }, set: { _ in toggle() })) { EmptyView() }
@@ -191,14 +195,100 @@ private struct CandidateRow: View {
             Text(candidate.sizeText ?? "—")
                 .font(.callout.monospacedDigit())
                 .foregroundStyle(Color.digTextSecondary)
+
+            Button { showingExplanation.toggle() } label: {
+                Image(systemName: explanation.confidence == .unknown
+                      ? "questionmark.circle" : "info.circle")
+                    .foregroundStyle(explanation.confidence == .unknown
+                                     ? Color.digTextSecondary : Color.digClay)
+            }
+            .buttonStyle(.plain)
+            .help("What is this?")
+            .popover(isPresented: $showingExplanation, arrowEdge: .trailing) {
+                ExplanationPopover(candidate: candidate, explanation: explanation)
+            }
         }
         .padding(.vertical, 3)
         .contentShape(.rect)
         .onTapGesture(perform: toggle)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(candidate.path)
-        .accessibilityValue(isSelected ? "will be removed, \(candidate.sizeText ?? "unknown size")" : "kept")
+        .accessibilityValue(
+            "\(isSelected ? "will be removed" : "kept"), \(candidate.sizeText ?? "unknown size"). \(explanation.summary)"
+        )
         .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// What a candidate actually is.
+///
+/// Every line here comes from `PathKnowledge`, a reviewed table — never from a
+/// language model. The confidence badge is not decoration: a user deciding what
+/// to delete is entitled to know whether dig has checked this specific path or
+/// is reasoning from where it sits in the filesystem.
+private struct ExplanationPopover: View {
+    let candidate: CleanCandidate
+    let explanation: PathExplanation
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text(URL(filePath: candidate.path).lastPathComponent)
+                    .font(.headline)
+                    .foregroundStyle(Color.digText)
+                Spacer(minLength: 8)
+                confidenceBadge
+            }
+
+            Text(explanation.summary)
+                .font(.callout)
+                .foregroundStyle(Color.digText)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if let after = explanation.afterEffect {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("After removing it")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Color.digTextSecondary)
+                    Text(after)
+                        .font(.callout)
+                        .foregroundStyle(Color.digTextSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            Divider().overlay(Color.digFur)
+
+            Text(candidate.path)
+                .font(.caption.monospaced())
+                .foregroundStyle(Color.digTextSecondary)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .frame(width: 340)
+    }
+
+    @ViewBuilder
+    private var confidenceBadge: some View {
+        switch explanation.confidence {
+        case .known:
+            badge("checked", .digMoss)
+        case .inferred:
+            badge("from its location", .digCopper)
+        case .unknown:
+            badge("unrecognised", .digTextSecondary)
+        }
+    }
+
+    private func badge(_ text: String, _ tint: Color) -> some View {
+        Text(text)
+            .font(.caption2)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(tint.opacity(0.2), in: .capsule)
+            .foregroundStyle(tint)
+            .accessibilityLabel("Confidence: \(text)")
     }
 }
 

@@ -101,6 +101,22 @@ so. The helper (F10) widens what it can do; it does not gate the feature.
 Activity timeline from `mo history --json`, including per-file deletion records
 and whether each was recoverable.
 
+### F11 — Explanations · shipped
+
+Every cleanup candidate carries a plain-English description of what it is and
+what the user notices after removing it, plus a **confidence level**: checked,
+inferred from its location, or unrecognised.
+
+**Explanations must never come from a language model.** Facts come from
+`PathKnowledge`, a table that can be read, reviewed and tested. The on-device
+model was evaluated for this and produced confident falsehoods about what
+deleting a cache costs — the specific failures are pinned as regression tests.
+A model may be used for cleanup summaries and disk search, where being wrong is
+visible and costs nothing; never where a deletion decision rides on it.
+
+dig does not adjudicate safety. Mole decided the path is a candidate; dig
+explains what it is so the user can decide.
+
 ### F9 — Self-managing CLI runtime
 
 dig installs and updates its own copy of the Mole CLI:

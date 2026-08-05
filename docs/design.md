@@ -151,6 +151,13 @@ step, and dig renders those markers rather than inventing a percentage it cannot
 know. `➤` is a section in `digClay`, `→` a step, `✓` already-fine in `digMoss`,
 `◎` needs-attention in `digAmber`, `✗` a failure in `digRust`.
 
+**Clean explanations.** Every candidate has an info popover saying what it is and
+what happens after. The confidence badge is not decoration — `checked` in moss,
+`from its location` in copper, `unrecognised` in grey. Someone deciding what to
+delete is entitled to know whether dig verified this exact path or is reasoning
+from where it sits. "dig does not have a description for this one" is a perfectly
+good answer; a plausible guess is not.
+
 **History.** Every removal states whether it is recoverable. A trashed item gets
 `trash` in moss; a permanent removal gets `xmark.bin` in rust. This is the only
 place a user can find out what is still retrievable, so it is never implied.
