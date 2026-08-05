@@ -7,9 +7,22 @@ must do*, that one says *how far along it is*.
 
 ## Goal
 
-Give the Mole CLI a native macOS interface that is at least as capable as the
-proprietary app at mole.fit, as an open-source project. dig should be a complete
-representation of what the CLI can do — not a subset, and not a launcher.
+**Everything Mole does, in a native macOS app, free.**
+
+That is the whole philosophy. dig is not a reinterpretation of Mole and not a
+subset of it: every command, flag and configuration surface the CLI exposes must
+be reachable from the app. Parity is the baseline, not the ambition.
+
+Two rules follow from it:
+
+1. **Parity before enhancement.** No feature that Mole does not have ships while
+   any part of Mole's surface is still unreachable. Menu bar widgets, on-device
+   intelligence and GPU work are all post-parity.
+2. **Mole owns the behaviour.** dig never decides what to clean, where to look,
+   or how to remove it. Where a command cannot be driven through `mo`
+   non-interactively, dig sources Mole's libraries and calls its functions.
+
+`docs/progress.md` carries the parity matrix and the current score.
 
 ## Platform
 

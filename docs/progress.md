@@ -32,6 +32,55 @@ Last updated: 2026-08-05 · macOS 26.6 · Xcode 26.6 · Mole CLI 1.48.1
 
 ---
 
+## Mole parity — the baseline
+
+**dig's philosophy: everything Mole does, packaged natively and free.** Parity is
+the bar, not a stretch goal. Enhancements (menu bar widgets, on-device
+explanations beyond the path table, anything not in the CLI) come *after* every
+row below is ✅.
+
+Audited against Mole 1.48.1 by reading the dispatcher's routes and each command's
+argument parsing — not from the help text, which omits several flags.
+
+| Mole surface | dig | Notes |
+|---|---|---|
+| `clean` | ✅ | Preview + per-item review |
+| `clean --dry-run` | ✅ | How the review screen works |
+| `clean --whitelist` | ❌ | **No UI to manage protected paths** |
+| `clean --external PATH` | ❌ | Cleaning a mounted external volume |
+| `uninstall` | ✅ | Apps section |
+| `uninstall --list` | ✅ | Inventory |
+| `uninstall --dry-run` | ✅ | Mandatory preview |
+| `uninstall --permanent` | ❌ | dig always uses Mole's default mode |
+| `uninstall --whitelist` | ❌ | Same manager as clean |
+| `optimize` | ✅ | Streamed log |
+| `optimize --dry-run` | ✅ | Preview button |
+| `optimize --whitelist` | ❌ | Separate config (`whitelist_optimize`) |
+| `analyze` | ✅ | Treemap |
+| `analyze <external>` | ⚠️ | Can browse to it; not surfaced as a feature |
+| `status` | ✅ | Burrow |
+| `status --watch/--interval` | ✅ | Drives the dashboard |
+| `history` | ✅ | Timeline |
+| `history --limit` | ⚠️ | Client supports it; UI does not expose it |
+| `purge` | ✅ | Via Mole's own scan |
+| `purge --paths` | ❌ | **No UI to configure scan directories** |
+| `purge --include-empty` | ❌ | Show zero-size artifacts |
+| `installer` | ✅ | Via Mole's own scan |
+| `installer --type/--max-depth/--hidden/--no-ignore` | ❌ | Scan filters |
+| `touchid` | ❌ | **Enable Touch ID for sudo — entirely missing** |
+| `update` | ❌ | Tracked as M5 |
+| `remove` | ❌ | Uninstall Mole itself |
+| `completion` | ❌ | Shell completion; arguably out of scope for a GUI |
+| `mo` interactive menu | n/a | dig *is* the menu |
+
+**Parity score: 13 of 26 rows complete, 2 partial, 11 missing.**
+
+Note: `clean --select`, `--categories` and `--exclude` no longer exist — Mole
+removed them and now directs users to `--dry-run` plus `--whitelist`, which is
+exactly what dig's review screen does. That design is confirmed, not superseded.
+
+---
+
 ## Milestones
 
 ### M1 — DigKit foundation ✅
@@ -92,7 +141,11 @@ The flagship. What mole.fit charges for.
 - ✅ Uninstall behind a mandatory dry-run preview
 - 🔬 Both CLI paths verified working
 
-### M7 — Explanations 🚧
+### M7 — Explanations ✅
+
+Not a Mole feature. dig-only, and it ships because it costs nothing at runtime
+and makes the Clean screen legible. Anything *further* here — on-device
+summaries, natural-language search — waits until parity is done.
 
 - ✅ `PathKnowledge` — reviewed table, 100% coverage of the 132 real candidates
 - ✅ Confidence shown per entry: checked · from its location · unrecognised
