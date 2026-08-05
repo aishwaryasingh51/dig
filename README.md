@@ -3,8 +3,8 @@
 A native macOS app for cleaning, analysing and monitoring your Mac.
 
 dig is a SwiftUI front end for [Mole](https://github.com/tw93/Mole) (`mo`), the
-open-source CLI by [tw93](https://github.com/tw93). Mole does all the scanning
-and deleting; dig gives it a native interface — a live system dashboard, a disk
+open-source CLI by [tw93](https://github.com/tw93). Mole does the scanning and
+deleting; dig gives it a native interface — a live system dashboard, a disk
 treemap, an app uninstaller, and a review screen that lets you pick over what a
 cleanup would remove before it runs.
 
@@ -16,22 +16,34 @@ cleanup would remove before it runs.
 
 - macOS 26 (Tahoe) or later
 - Apple Silicon (M1 or newer) — there is no Intel build
-- The Mole CLI, which dig can install and keep updated itself
+- The Mole CLI: `brew install mole`
 
 ## Status
 
-Early. `DigKit` — the layer that drives the CLI — is built and tested. The app
-target is next.
+**[docs/progress.md](docs/progress.md) is the live status** — milestones, what
+has been verified against the real CLI, and the open risks.
 
-| Component | State |
+Deliberately not repeated here. An earlier version of this file carried its own
+status table, which went stale within a few sessions while progress.md stayed
+current: two copies of the same facts means one of them is wrong. One line that
+points somewhere true beats a table that quietly is not.
+
+All eight sections work. What remains is depth — on-device explanations, a
+self-managing CLI runtime, and a privileged helper for the operations that need
+root.
+
+## What dig does
+
+| Section | |
 |---|---|
-| `DigKit` process + streaming layer | working, tested against the real CLI |
-| Models for `status`, `analyze`, `uninstall --list`, `history` | working |
-| `clean --dry-run` preview parser | working |
-| Self-managing CLI runtime + auto-update | not started |
-| App shell, Burrow dashboard, menu bar | not started |
-| Clean review UI | not started |
-| Privileged helper (system caches, `optimize`) | not started |
+| **Burrow** | Live dashboard — processor, memory, disk, network, battery, busiest processes |
+| **Clean** | Preview every cache Mole would remove, untick what you want to keep, then clean |
+| **Analyze** | Disk treemap where area is size; drill into any folder |
+| **Apps** | Installed apps with sizes; uninstall behind a mandatory preview |
+| **Purge** | Old build artifacts — `node_modules`, `.build`, `target` |
+| **Installers** | Leftover `.dmg` and `.pkg` files |
+| **Optimize** | Refresh caches, flush DNS, repair file associations |
+| **History** | What was removed, and whether it can still be recovered |
 
 ## How it talks to Mole
 
@@ -41,23 +53,45 @@ attaches a pipe, so it gets machine-readable output without passing a flag.
 `status --watch` streams newline-delimited JSON on an interval, which is what
 drives the live dashboard.
 
-Two details worth knowing if you work on this:
+Things worth knowing if you work on this — the full list is in
+[CLAUDE.md](CLAUDE.md):
 
 - **`analyze` needs its flag before the path.** `mo analyze --json ~/Documents`
-  works; `mo analyze ~/Documents --json` silently prints nothing, because the Go
-  binary uses stdlib `flag` parsing, which stops at the first non-flag argument.
+  works; `mo analyze ~/Documents --json` silently prints nothing.
 - **A watch process must be owned, not just iterated.** Breaking out of a
   `for await` loop does not kill the child if anything still holds the stream.
-  `MoleWatch` exists so the lifetime is explicit. There is a test for this.
+  `MoleWatch` exists so the lifetime is explicit.
+- **Purge and Installers do not use the CLI.** `mo purge --dry-run` lists
+  nothing without a terminal and `mo installer --dry-run` renders a paginated
+  TUI, so dig enumerates natively and deletes to the Trash itself.
+
+## Safety
+
+dig deletes files, so the rules are explicit:
+
+1. Nothing is removed that you did not see and agree to.
+2. Where dig deletes anything itself, it goes to the **Trash** — never
+   `removeItem`.
+3. A parsing bug must cause under-cleaning, never over-deletion.
+4. A crash mid-operation must not leave your configuration modified.
+
+The one file dig writes on your behalf is Mole's whitelist, and it is backed up,
+sentinel-guarded and restored on the next launch if dig dies mid-clean. There
+are 13 tests on that alone.
 
 ## Building
 
 ```bash
+# App — must use -scheme, not -target
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
+  xcodebuild -project dig.xcodeproj -scheme dig -configuration Debug build
+
+# DigKit
 cd DigKit && swift test
 ```
 
-The live-CLI tests skip themselves when no `mo` is installed. They are read-only:
-nothing in the suite deletes, uninstalls, or asks for privileges.
+The live-CLI tests skip themselves when no `mo` is installed, and are read-only:
+nothing in any suite deletes, uninstalls, or asks for privileges.
 
 ## Licence
 

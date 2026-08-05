@@ -10,25 +10,48 @@ it first to orient, and update it as part of whatever you change.
 
 ## Keeping the docs true
 
-These four documents are maintained together with the code, not after it:
+**Update the docs in the same commit as the code. Not at the end of a session,
+not when asked — in the commit.**
 
 | Document | Holds |
 |---|---|
+| `README.md` | What dig is, for someone arriving cold. Points at progress.md for status |
 | `CLAUDE.md` | Invariants, CLI quirks, build commands — anything that would cause a bug if forgotten |
 | `docs/progress.md` | Status, milestones, verified findings, risks |
-| `docs/design.md` | Palette, Liquid Glass rules, motion, writing, accessibility |
+| `docs/design.md` | Palette, Liquid Glass rules, screen conventions, writing, accessibility |
 | `docs/requirements.md` | Scope: what dig must do and must not do |
 
-A `Stop` hook (`.claude/hooks/check-docs.sh`, wired in `.claude/settings.json`)
-blocks a session that leaves uncommitted Swift changes without touching
-`docs/progress.md`. It stays silent when source and docs are committed together.
-
-When you change code, ask which of the four is now wrong:
+When you change code, ask which of these is now wrong:
 
 - New invariant, gotcha, or CLI quirk → `CLAUDE.md`
 - Anything at all → `docs/progress.md` (marker, finding, or risk)
-- New colour, glass rule, motion or copy convention → `docs/design.md`
+- New colour, glass rule, motion, screen or copy convention → `docs/design.md`
 - Scope added, dropped, or reinterpreted → `docs/requirements.md`
+- Something a newcomer would now be told wrongly → `README.md`
+
+### The check
+
+`.claude/hooks/check-docs.sh` runs on `Stop` and flags two kinds of drift:
+
+1. **Uncommitted** — Swift modified in the working tree with no doc touched.
+2. **Committed** — the last commit touching Swift is newer than the last commit
+   touching any doc.
+
+The second case is why the first version of this hook was useless: it only
+looked at the working tree, so once work was committed the tree was clean, the
+check passed, and the docs rotted through several milestones while it stayed
+silent. Run it by hand any time with `./.claude/hooks/check-docs.sh`.
+
+It fires **once per HEAD commit** (tracked in `.git/dig-docs-checked`), so a
+change that genuinely needs no doc update will not trap you in a loop.
+
+### What the check cannot do
+
+It compares timestamps, not meaning. Touching *any* doc satisfies it, so a stale
+`README.md` survived while `docs/progress.md` was kept current. The structural
+fix is to **not duplicate state between documents**: README no longer carries its
+own status table, it points at progress.md. Prefer removing a second copy of a
+fact over adding a check that guards it.
 
 ## What dig is
 
@@ -45,15 +68,22 @@ App/                 the app target — SwiftUI only, no CLI logic
   Design/            palette + Liquid Glass conventions
   Shell/             navigation
   Burrow/            dashboard
+  Clean/             clean review
+  Analyze/           disk treemap
+  Apps/              inventory + uninstall
+  Sweep/             Purge and Installers (shared screen)
+  Optimize/          streamed optimize log
+  History/           activity timeline
   MenuBar/           menu bar extra
-  Resources/         entitlements, assets
+  Resources/         entitlements, app icon, AccentColor
 DigKit/              Swift package — all CLI logic, no UI
   Sources/DigKit/
     Process/         MoleProcess (one-shot), MoleStream (streaming)
     Models/          Codable models for the CLI's JSON
     Parsing/         clean-list.txt parser
-    Runtime/         locating the CLI; WhitelistManager
-    Support/         ByteString, HardwareTopology, DeviceCapability, DisplayProfile
+    Runtime/         MoleLocator, WhitelistManager, DiskScanner, TrashRemover
+    Support/         ByteString, HardwareTopology, DeviceCapability,
+                     DisplayProfile, TreemapLayout
   Tests/DigKitTests/
     Fixtures/        real CLI output, scrubbed — the contract under test
 ```
@@ -143,8 +173,27 @@ this by deriving a delete list from the parser.
 
 ### 5. dig deletes only to the Trash
 
-Where dig deletes anything itself (`purge`, `installer`), it uses
-`FileManager.trashItem(at:resultingItemURL:)`. Never `removeItem`.
+Where dig deletes anything itself (Purge, Installers), it goes through
+`TrashRemover`, which only ever calls `FileManager.trashItem`. `removeItem` must
+not appear anywhere in that path. Partial failures are reported per item rather
+than collapsing the whole run.
+
+### 6. `DiskScanner`'s artifact list stays conservative
+
+Every entry in `artifactDirectories` must be something a build tool regenerates
+from source. `.git`, `vendor` and `Pods` are excluded on purpose — a wrong entry
+means deleting work, and Trash recovery is a backstop, not a licence. There is a
+test asserting those never appear.
+
+The scanner also must not descend into a matched artifact: a nested
+`node_modules` is already counted in its parent's size, and listing both would
+let the user "free" more bytes than exist.
+
+### 7. `RootView`'s switch stays exhaustive
+
+No `default` case. Adding a `DigSection` must fail the build rather than silently
+render a placeholder — four sections once sat in the sidebar doing nothing
+because a `default` swallowed them.
 
 ## CLI quirks worth knowing
 
@@ -158,6 +207,15 @@ Where dig deletes anything itself (`purge`, `installer`), it uses
   deletion. These are the only places dig deletes.
 - **`status --watch` emits compact NDJSON**; one-shot `status` emits indented
   JSON. Line-splitting applies only to the former.
+- **`purge` and `installer` cannot be enumerated from the CLI.**
+  `mo purge --dry-run` lists nothing without a TTY — the candidates only exist
+  inside the interactive selector — and `mo installer --dry-run` renders a
+  paginated TUI. `DiskScanner` walks the filesystem instead, using Mole's own
+  `purge_paths` for roots. `mo optimize --dry-run`, by contrast, *does* work
+  non-interactively.
+- **`URL.path(percentEncoded:)` appends a trailing slash for directory URLs**
+  but not files. `ScanCandidate` normalises it; anything else building paths
+  from `contentsOfDirectory` must too.
 - **Never call `mo update`.** It detects Homebrew installs and defers to `brew`,
   which fights dig's managed copy. dig updates its own copy.
 - **Mole miscounts M5 cores.** It reports `p_core_count: 0` because it matches

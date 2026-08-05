@@ -138,6 +138,23 @@ The build compiles it to `dig.icns` plus an `Assets.car` entry and sets
 `CFBundleIconName`. Because `App/` is a synchronized folder, dropping the
 `.icon` in needed no project edit.
 
+## Screen-specific conventions
+
+**Analyze.** Area is size, and nothing else encodes magnitude. Directories take
+the clay ramp and files copper, shaded by rank so neighbours stay distinguishable
+without a legend. Labels are drawn only where a rectangle has room for them
+(> 74 × 34pt); everything else relies on hover and the footer. Single click
+selects, double click drills in.
+
+**Optimize.** A log, not a progress bar: Mole reports what it is doing step by
+step, and dig renders those markers rather than inventing a percentage it cannot
+know. `➤` is a section in `digClay`, `→` a step, `✓` already-fine in `digMoss`,
+`◎` needs-attention in `digAmber`, `✗` a failure in `digRust`.
+
+**History.** Every removal states whether it is recoverable. A trashed item gets
+`trash` in moss; a permanent removal gets `xmark.bin` in rust. This is the only
+place a user can find out what is still retrievable, so it is never implied.
+
 ## Layout
 
 `NavigationSplitView`: sidebar of sections, detail pane per section. Sidebar
@@ -152,9 +169,17 @@ Clean, Apps, Purge and Installers can remove files. They follow one shape:
 
 1. **Preview before anything happens.** The screen opens on an explanation and
    a Scan button, not on a running operation.
-2. **Everything is ticked by default**, because that is what the CLI would do.
-   The user unticks to keep. The footer states the outcome in the user's terms —
-   "132 items · 4.64 GB", plus "N kept" when anything is protected.
+2. **The default selection follows who does the deleting.**
+
+   | Screen | Default | Why |
+   |---|---|---|
+   | Clean | everything **ticked** | Mole deletes; unticking is the only way to protect something, so the ticked state mirrors what would happen anyway |
+   | Apps | n/a — one app at a time | |
+   | Purge, Installers | everything **unticked** | dig deletes these itself, and they are the user's own project directories and downloads rather than caches. Nothing is staged for removal until they choose it |
+
+   This asymmetry is deliberate. Ticking everything by default is honest when it
+   reflects what the tool would do without you; it is presumptuous when dig is
+   the one doing the removing.
 3. **Show the CLI's own numbers.** Sizes come from Mole's strings
    (`103.4MB`), not from dig's re-parse of them. dig's parsed bytes are for
    totals and sorting only.
@@ -163,6 +188,11 @@ Clean, Apps, Purge and Installers can remove files. They follow one shape:
    complete is worse than an honest one.
 5. **Say what was protected on failure.** The error state confirms the whitelist
    was restored, because that is the user's actual worry.
+6. **Report partial outcomes honestly.** When dig does the removing, a run where
+   40 of 50 items succeeded says exactly that and leaves the 10 failures
+   selected — it does not collapse to a single "failed".
+7. **Say that it is recoverable**, every time. "Still recoverable from the Trash
+   until you empty it" is the sentence that lets someone press the button.
 
 Destructive buttons use `digClay` (the primary accent), never `digRust` — rust
 marks a *warning about* destruction, not the ordinary act of cleaning, which is

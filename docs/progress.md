@@ -3,9 +3,10 @@
 Living status of the project. **Read this first** to see where things stand and
 what to pick up next.
 
-**Maintenance:** update this file in the same change as the code it describes. A
-`Stop` hook (`.claude/hooks/check-docs.sh`) blocks a session that leaves Swift
-changes without a corresponding note here.
+**Maintenance:** update this file in the same commit as the code it describes.
+`.claude/hooks/check-docs.sh` runs on `Stop` and flags both uncommitted drift and
+committed drift (Swift committed after the last doc change). Run it by hand any
+time. See *Keeping the docs true* in `CLAUDE.md` for what it cannot catch.
 
 Last updated: 2026-08-05 · macOS 26.6 · Xcode 26.6 · Mole CLI 1.48.1
 
@@ -25,7 +26,7 @@ Last updated: 2026-08-05 · macOS 26.6 · Xcode 26.6 · Mole CLI 1.48.1
 |---|---|
 | Build | ✅ `BUILD SUCCEEDED`, arm64, macOS 26.0 target |
 | Tests | ✅ 88 passing in 13 suites (~33s), plus 3 opt-in live tests |
-| Commits | 7 · pushed to a private GitHub repo |
+| Commits | 9 · pushed to `aishwaryasingh51/dig` (private) |
 | Sections shipped | **8 of 8** — every sidebar item works |
 | App icon | ✅ shovel, verified rendering via Launch Services |
 
@@ -157,6 +158,7 @@ comment at the relevant code.
 | MacBook Air is fixed 60 Hz (`min == max` refresh interval), not ProMotion | `DisplayProfile` |
 | Mole release assets ship a `SHA256SUMS` covering every file | M5 design |
 | A `.icon` bundle in a synchronized folder needs no project edit — only `ASSETCATALOG_COMPILER_APPICON_NAME` | `scripts/genproj.py` |
+| A docs check that only looks at the working tree goes silent the moment work is committed | `check-docs.sh` |
 | A correct icon can still show as a placeholder: Launch Services caches per bundle id, so `lsregister -f` + `killall iconservicesagent Dock` is part of changing it | app icon |
 | `.tint()` does not colour sidebar selection — that needs an `AccentColor` asset | `Assets.xcassets` |
 | Mole reports `memory.pressure` as an empty string on this hardware | `BurrowView` |
@@ -176,6 +178,8 @@ comment at the relevant code.
 | Quarantine stripping bypasses Gatekeeper | ⏳ Checksum verification not yet written — must land with M5 |
 | Root helper abused by another process | ⏳ Signature validation not yet written — must land with M9 |
 | Leaked child processes | ✅ Mitigated — `MoleWatch` + 2 lifetime tests |
+| Docs drifting behind the code | ✅ Mitigated — `Stop` hook now catches committed drift; README no longer duplicates status |
+| Purge deleting something not regenerable | ✅ Mitigated — conservative allow-list, Trash-only, test asserting `.git`/`vendor`/`Pods` never appear |
 
 ---
 
