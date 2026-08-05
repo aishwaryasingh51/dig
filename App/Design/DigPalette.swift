@@ -42,6 +42,14 @@ extension Color {
     /// The mole's nose. Rare, playful — empty states and the mascot only.
     static let digNose = Color(dynamic: (light: 0xC07E77, dark: 0xD89A94))
 
+    /// Warm off-white for text and strokes drawn *on top of* a saturated fill —
+    /// treemap labels, chart annotations.
+    ///
+    /// Deliberately not appearance-aware: the surface underneath is clay or
+    /// copper in both light and dark, so flipping this to dark ink in light mode
+    /// would put dark text on a dark-enough fill and fail contrast.
+    static let digBone = Color(nsColor: NSColor(hex: 0xF2E9DE))
+
     // MARK: - Semantic
 
     /// Maps a 0–100 health score onto the earth palette.
@@ -73,7 +81,7 @@ private extension Color {
     }
 }
 
-private extension NSColor {
+extension NSColor {
     convenience init(hex: UInt32) {
         self.init(
             srgbRed: Double((hex >> 16) & 0xFF) / 255,

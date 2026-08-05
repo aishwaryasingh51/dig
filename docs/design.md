@@ -15,8 +15,9 @@ a mole does, not what a program does: the dashboard is the **Burrow**.
 
 ## Colour
 
-Defined in code in `App/Design/DigPalette.swift` rather than an asset catalog,
-so the values and the contrast reasoning live in one reviewable place.
+Defined in code in `App/Design/DigPalette.swift`, so the values and the contrast
+reasoning live in one reviewable place. The single exception is `AccentColor`,
+which macOS will only read from an asset catalog — see below.
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
@@ -31,6 +32,19 @@ so the values and the contrast reasoning live in one reviewable place.
 | `digMoss` | `#4F7042` | `#6B8F5E` | Healthy, safe, space reclaimed |
 | `digRust` | `#8C3721` | `#A4442E` | Destructive — a burnt red, never `#FF0000` |
 | `digNose` | `#C07E77` | `#D89A94` | The mole's nose. Empty states and the mascot only |
+
+`digBone` is deliberately **not** appearance-aware. It sits on clay or copper
+fills that are saturated in both modes, so flipping it to dark ink in light mode
+would put dark text on a dark-enough surface and fail contrast.
+
+### The accent colour is an asset, not a modifier
+
+`.tint(.digClay)` does **not** change sidebar selection on macOS — the system
+draws that from the app's accent colour asset. `digClay` is therefore duplicated
+into `App/Resources/Assets.xcassets/AccentColor.colorset` (both appearances) and
+wired with `ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME`. Changing the primary
+accent means changing it in **both** places, or the sidebar silently reverts to
+system blue.
 
 Light mode is **fresh-turned earth** seen from above. Dark mode is **the
 tunnel**. Accents are darkened in light mode to hold contrast against sand —

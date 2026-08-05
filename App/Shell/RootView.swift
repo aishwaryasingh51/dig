@@ -71,6 +71,10 @@ struct RootView: View {
             BurrowView(client: client)
         case .clean:
             CleanView(client: client)
+        case .analyze:
+            AnalyzeView(client: client)
+        case .apps:
+            AppsView(client: client)
         default:
             ComingSoonView(section: selection)
         }

@@ -187,21 +187,33 @@ struct ProcessTable: View {
                 .foregroundStyle(Color.digTextSecondary)
 
             ForEach(processes.prefix(5)) { process in
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     Text(process.name)
                         .font(.callout)
                         .foregroundStyle(Color.digText)
                         .lineLimit(1)
                         .truncationMode(.middle)
+
                     Spacer(minLength: 8)
-                    Text(process.cpu, format: .number.precision(.fractionLength(1)))
+
+                    // A proportional bar makes the ranking readable at a glance
+                    // instead of forcing a number comparison.
+                    Capsule()
+                        .fill(Color.digLoad(process.cpu / 100).opacity(0.7))
+                        .frame(width: max(2, min(60, 60 * process.cpu / 100)), height: 4)
+                        .frame(width: 60, alignment: .leading)
+
+                    // One Text, not a number plus a detached "%" — the HStack
+                    // spacing between them read as a stray gap. Fixed width so
+                    // the column stays aligned as values change.
+                    Text("\(process.cpu, specifier: "%.1f")%")
                         .font(.callout.monospacedDigit())
                         .foregroundStyle(Color.digLoad(process.cpu / 100))
-                    Text("%")
-                        .font(.caption)
-                        .foregroundStyle(Color.digTextSecondary)
+                        .frame(width: 56, alignment: .trailing)
                 }
                 .accessibilityElement(children: .combine)
+                .accessibilityLabel(process.name)
+                .accessibilityValue("\(process.cpu.formatted(.number.precision(.fractionLength(1)))) percent processor")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

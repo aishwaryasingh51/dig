@@ -24,10 +24,10 @@ Last updated: 2026-08-05 · macOS 26.6 · Xcode 26.6 · Mole CLI 1.48.1
 | | |
 |---|---|
 | Build | ✅ `BUILD SUCCEEDED`, arm64, macOS 26.0 target |
-| Tests | ✅ 60 passing in 10 suites (~33s), plus 3 opt-in live tests |
-| Commits | 3 |
-| Sections shipped | 2 of 8 (Burrow, Clean) |
-| App icon | ✅ compiles to `dig.icns` + `Assets.car` |
+| Tests | ✅ 73 passing in 11 suites (~34s), plus 3 opt-in live tests |
+| Commits | 5 |
+| Sections shipped | 4 of 8 (Burrow, Clean, Analyze, Apps) |
+| App icon | ✅ shovel, verified rendering via Launch Services |
 
 ---
 
@@ -82,12 +82,13 @@ The flagship. What mole.fit charges for.
 - 🔬 Release assets confirmed: `binaries-darwin-arm64.tar.gz` + `SHA256SUMS`
 - 🔬 Go binaries are `adhoc, linker-signed` → will execute on arm64
 
-### M6 — Analyze + Apps ⏳
+### M6 — Analyze + Apps ✅
 
-- ⏳ Squarified treemap in SwiftUI `Canvas`, drill-down per directory
-- ⏳ Per-path result cache
-- ⏳ App inventory grid with `NSWorkspace` icons
-- ⏳ Uninstall with dry-run preview
+- ✅ `TreemapLayout` — squarified algorithm in DigKit, 13 geometry tests
+- ✅ Analyze view — Canvas treemap, breadcrumb, drill-down, reveal in Finder
+- ✅ Per-path result cache; node count capped by `DeviceCapability`
+- ✅ Apps grid with real `NSWorkspace` icons, search, Homebrew badge
+- ✅ Uninstall behind a mandatory dry-run preview
 - 🔬 Both CLI paths verified working
 
 ### M7 — Foundation Models ⏳
@@ -147,6 +148,9 @@ comment at the relevant code.
 | MacBook Air is fixed 60 Hz (`min == max` refresh interval), not ProMotion | `DisplayProfile` |
 | Mole release assets ship a `SHA256SUMS` covering every file | M5 design |
 | A `.icon` bundle in a synchronized folder needs no project edit — only `ASSETCATALOG_COMPILER_APPICON_NAME` | `scripts/genproj.py` |
+| A correct icon can still show as a placeholder: Launch Services caches per bundle id, so `lsregister -f` + `killall iconservicesagent Dock` is part of changing it | app icon |
+| `.tint()` does not colour sidebar selection — that needs an `AccentColor` asset | `Assets.xcassets` |
+| Mole reports `memory.pressure` as an empty string on this hardware | `BurrowView` |
 
 ---
 
@@ -165,14 +169,17 @@ comment at the relevant code.
 
 ## Next up
 
-1. **M6 Analyze + Apps** or **M5 runtime** — both unblocked
-2. **M7 Foundation Models** slots into the Clean review already built
-3. Before any real-world clean: exercise M3 on a throwaway macOS account
+1. **M7 Foundation Models** — slots into the Clean review and Analyze already built
+2. **M5 self-managing runtime** — makes dig standalone without Homebrew
+3. **M10/M11 Purge, Installers, History** — the last three sections
+4. Before any real-world clean: exercise M3 on a throwaway macOS account
 
 ## Commit log
 
 | Commit | What |
 |---|---|
+| `58917e9` | App icon |
+| `899ae85` | progress.md + self-maintaining docs |
 | `dc67102` | Clean review + whitelist mechanism proven |
 | `3e90933` | App target: shell, Burrow dashboard, menu bar |
 | `75e0af4` | DigKit: the layer that drives the Mole CLI |

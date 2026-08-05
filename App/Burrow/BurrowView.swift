@@ -54,7 +54,16 @@ struct BurrowView: View {
                         title: "Memory",
                         symbol: "memorychip",
                         value: ByteString.format(status.memory.used),
-                        detail: "of \(ByteString.format(status.memory.total)) · \(status.memory.pressure) pressure",
+                        // `pressure` is empty on this hardware, which would
+                        // otherwise render a bare "· pressure" with nothing
+                        // in front of it.
+                        detail: [
+                            "of \(ByteString.format(status.memory.total))",
+                            status.memory.pressure.isEmpty
+                                ? nil : "\(status.memory.pressure) pressure",
+                            status.memory.swapUsed > 0
+                                ? "swap \(ByteString.format(status.memory.swapUsed))" : nil,
+                        ].compactMap(\.self).joined(separator: " · "),
                         series: monitor.memoryHistory,
                         tint: .digCopper
                     )
@@ -93,14 +102,19 @@ struct BurrowView: View {
                             tint: .digRust
                         )
                     }
+
+                    // Cores belongs in the grid rather than a separate row
+                    // below: a second container with its own widths breaks the
+                    // column rhythm and leaves a gap beside whichever tile
+                    // happens to land last.
+                    coreCard(status)
                 }
             }
 
+            // Full width. The process list needs the room, and spanning it
+            // avoids an orphaned half-row when the tile count is odd.
             DigGlassGroup(spacing: 16) {
-                HStack(alignment: .top, spacing: 16) {
-                    coreCard(status)
-                    ProcessTable(processes: status.topProcesses)
-                }
+                ProcessTable(processes: status.topProcesses)
             }
         }
         .padding(20)
