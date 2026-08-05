@@ -42,15 +42,39 @@ struct DigApp: App {
 final class RuntimeState {
     private(set) var client: MoleClient?
     private(set) var source: MoleLocator.Source?
+    /// Set when a previous run died mid-clean and dig put the whitelist back.
+    private(set) var recoveryNotice: String?
     let menuBar = MenuBarMonitor()
 
     func resolve() {
         guard client == nil else { return }
+
+        // Before anything can read or write the whitelist: if a previous run
+        // was interrupted while its managed block was applied, put the user's
+        // file back now. Doing this late would mean a clean could run against
+        // a stale set of protections.
+        recoverWhitelist()
+
         guard let located = MoleLocator().locate() else { return }
         source = located
         let client = MoleClient(executable: located.executable)
         self.client = client
         menuBar.start(client: client)
+    }
+
+    private func recoverWhitelist() {
+        do {
+            switch try WhitelistManager().recover() {
+            case .nothingToDo:
+                break
+            case .restored:
+                recoveryNotice = "dig restored your Mole whitelist after an interrupted cleanup."
+            case .strippedManagedBlock:
+                recoveryNotice = "dig removed leftover entries from your Mole whitelist after an interrupted cleanup."
+            }
+        } catch {
+            recoveryNotice = "dig could not fully restore your Mole whitelist: \(error)"
+        }
     }
 }
 

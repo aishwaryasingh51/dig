@@ -1,0 +1,319 @@
+import SwiftUI
+import DigKit
+
+/// The Clean review screen: everything Mole would remove, with a tick beside
+/// each item, and an honest total at the bottom.
+struct CleanView: View {
+    let client: MoleClient
+    @State private var model: CleanReviewModel
+    @State private var expanded: Set<String> = []
+
+    init(client: MoleClient) {
+        self.client = client
+        _model = State(initialValue: CleanReviewModel(client: client))
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            switch model.phase {
+            case .idle:
+                IdleView { Task { await model.scan() } }
+            case .scanning:
+                BusyView(title: "Looking through the soil…", detail: "Nothing is being removed yet.")
+            case .reviewing:
+                reviewList
+                footer
+            case .cleaning:
+                BusyView(title: "Digging…", detail: "Removing the items you kept ticked.")
+            case .finished(let reclaimed, let items):
+                FinishedView(reclaimed: reclaimed, items: items) { model.reset() }
+            case .failed(let message):
+                FailureView(message: message) { Task { await model.scan() } }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.digBackground)
+        .navigationTitle("Clean")
+    }
+
+    // MARK: - Review
+
+    private var reviewList: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 12) {
+                if model.unreadableLineCount > 0 {
+                    IncompletePreviewNotice(count: model.unreadableLineCount)
+                }
+
+                ForEach(model.list?.categories ?? []) { category in
+                    CategorySection(
+                        category: category,
+                        model: model,
+                        isExpanded: expanded.contains(category.id),
+                        toggleExpanded: {
+                            if expanded.contains(category.id) {
+                                expanded.remove(category.id)
+                            } else {
+                                expanded.insert(category.id)
+                            }
+                        }
+                    )
+                }
+            }
+            .padding(20)
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(model.selectedCount) items · \(ByteString.format(model.selectedBytes))")
+                    .font(.headline)
+                    .contentTransition(.numericText())
+                    .foregroundStyle(Color.digText)
+                if model.protectedCount > 0 {
+                    Text("\(model.protectedCount) kept")
+                        .font(.caption)
+                        .foregroundStyle(Color.digMoss)
+                }
+            }
+
+            Spacer()
+
+            Button("Rescan") { Task { await model.scan() } }
+                .buttonStyle(.glass)
+
+            Button {
+                Task { await model.clean() }
+            } label: {
+                Label("Clean", systemImage: "sparkles")
+            }
+            .buttonStyle(.glassProminent)
+            .tint(.digClay)
+            .disabled(!model.canClean)
+        }
+        .padding(16)
+        .background(.bar)
+    }
+}
+
+// MARK: - Category
+
+private struct CategorySection: View {
+    let category: CleanList.Category
+    let model: CleanReviewModel
+    let isExpanded: Bool
+    let toggleExpanded: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            if isExpanded {
+                Divider().overlay(Color.digFur).padding(.vertical, 6)
+                ForEach(category.candidates) { candidate in
+                    CandidateRow(
+                        candidate: candidate,
+                        isSelected: model.isSelected(candidate),
+                        toggle: { model.toggle(candidate) }
+                    )
+                }
+            }
+        }
+        .padding(14)
+        .digCard()
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            Toggle(
+                isOn: Binding(
+                    get: { model.selectionState(of: category) != .none },
+                    set: { model.setCategory(category, selected: $0) }
+                )
+            ) { EmptyView() }
+                .toggleStyle(.checkbox)
+                .labelsHidden()
+                // A part-selected category reads as neither on nor off; dim it
+                // so it is distinguishable from "all ticked".
+                .opacity(model.selectionState(of: category) == .some ? 0.55 : 1)
+                .accessibilityLabel("Select all in \(category.name)")
+
+            Button(action: toggleExpanded) {
+                HStack(spacing: 8) {
+                    Image(systemName: "chevron.right")
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.digTextSecondary)
+                    Text(category.name)
+                        .font(.headline)
+                        .foregroundStyle(Color.digText)
+                    Spacer()
+                    Text("\(category.candidates.count) · \(ByteString.format(category.bytes))")
+                        .font(.callout.monospacedDigit())
+                        .foregroundStyle(Color.digTextSecondary)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+}
+
+private struct CandidateRow: View {
+    let candidate: CleanCandidate
+    let isSelected: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Toggle(isOn: Binding(get: { isSelected }, set: { _ in toggle() })) { EmptyView() }
+                .toggleStyle(.checkbox)
+                .labelsHidden()
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(candidate.path)
+                    .font(.callout)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .foregroundStyle(isSelected ? Color.digText : Color.digTextSecondary)
+                    .help(candidate.path)
+                if !isSelected {
+                    Text("kept")
+                        .font(.caption2)
+                        .foregroundStyle(Color.digMoss)
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            // Show the CLI's own string, not a reformatted number — dig's parse
+            // of "103.4MB" is approximate and only used for totals.
+            Text(candidate.sizeText ?? "—")
+                .font(.callout.monospacedDigit())
+                .foregroundStyle(Color.digTextSecondary)
+        }
+        .padding(.vertical, 3)
+        .contentShape(.rect)
+        .onTapGesture(perform: toggle)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(candidate.path)
+        .accessibilityValue(isSelected ? "will be removed, \(candidate.sizeText ?? "unknown size")" : "kept")
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+// MARK: - States
+
+private struct IdleView: View {
+    let scan: () -> Void
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 44))
+                .foregroundStyle(Color.digNose)
+            Text("See what dig would clear out")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(Color.digText)
+            Text("dig runs a dry run first. You review every item, untick anything\nyou want to keep, and nothing is removed until you say so.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Color.digTextSecondary)
+            Button("Scan", action: scan)
+                .buttonStyle(.glassProminent)
+                .tint(.digClay)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct BusyView: View {
+    let title: String
+    let detail: String
+
+    var body: some View {
+        VStack(spacing: 12) {
+            ProgressView().controlSize(.large)
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(Color.digText)
+            Text(detail)
+                .font(.callout)
+                .foregroundStyle(Color.digTextSecondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct FinishedView: View {
+    let reclaimed: String
+    let items: Int
+    let done: () -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "checkmark.circle")
+                .font(.system(size: 44))
+                .foregroundStyle(Color.digMoss)
+            Text("Freed \(reclaimed)")
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(Color.digText)
+            Text("\(items) items removed. Check History for the details.")
+                .foregroundStyle(Color.digTextSecondary)
+            Button("Done", action: done)
+                .buttonStyle(.glass)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct FailureView: View {
+    let message: String
+    let retry: () -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(.system(size: 40))
+                .foregroundStyle(Color.digAmber)
+            Text("That did not go through")
+                .font(.headline)
+                .foregroundStyle(Color.digText)
+            Text(message)
+                .font(.callout)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Color.digTextSecondary)
+                .frame(maxWidth: 460)
+            Text("Your whitelist has been restored to how it was.")
+                .font(.caption)
+                .foregroundStyle(Color.digMoss)
+            Button("Scan again", action: retry)
+                .buttonStyle(.glass)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(24)
+    }
+}
+
+/// Mole can emit an entry dig cannot read — a path containing a newline splits
+/// across two lines. Saying so is better than quietly showing a short list.
+private struct IncompletePreviewNotice: View {
+    let count: Int
+
+    var body: some View {
+        Label {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(count) \(count == 1 ? "entry" : "entries") could not be read")
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(Color.digText)
+                Text("They are not listed here, and dig will not protect them. Cleaning proceeds as it normally would for those items.")
+                    .font(.caption)
+                    .foregroundStyle(Color.digTextSecondary)
+            }
+        } icon: {
+            Image(systemName: "info.circle").foregroundStyle(Color.digAmber)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .digCard(cornerRadius: 12)
+    }
+}

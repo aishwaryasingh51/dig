@@ -1,0 +1,215 @@
+import Foundation
+
+/// Temporarily protects paths from `mo clean` by writing them into Mole's own
+/// whitelist, then puts the user's file back exactly as it was.
+///
+/// ## Why this exists
+///
+/// Mole's `clean` has no "clean everything except these" flag. What it does
+/// have is `~/.config/mole/whitelist`, which `is_path_whitelisted` consults
+/// before removing anything. So dig implements selective cleaning by inverting
+/// the user's choice: whatever they *deselect* in the review screen is written
+/// to the whitelist for the duration of one `mo clean` run.
+///
+/// ## Why it is written so defensively
+///
+/// This is the only place dig mutates a file the user owns and may have edited
+/// by hand. Losing their whitelist would be a data-loss bug caused by a tool
+/// whose whole job is not to lose data. So every run:
+///
+/// 1. backs the file up, recording whether it existed at all;
+/// 2. writes a sentinel naming the session;
+/// 3. writes the file as the original contents plus a delimited managed block;
+/// 4. runs the caller's work;
+/// 5. restores the original and clears the sentinel.
+///
+/// If dig dies between 3 and 5, the sentinel outlives it and ``recover()`` puts
+/// the file back on next launch. If the backup is somehow gone too, recovery
+/// falls back to stripping the delimited block, which is why the markers are
+/// written even though the backup alone would normally suffice.
+///
+/// All writes are atomic, so a crash during a write cannot leave a half-file.
+public struct WhitelistManager: Sendable {
+
+    /// `~/.config/mole/whitelist` under the given home.
+    public let whitelistURL: URL
+    /// Where dig keeps the backup and sentinel.
+    public let stateDirectory: URL
+
+    private static let beginMarker = "# >>> dig managed block — do not edit by hand"
+    private static let endMarker = "# <<< dig managed block"
+
+    public init(home: URL = URL(filePath: NSHomeDirectory()), stateDirectory: URL? = nil) {
+        self.whitelistURL = home.appending(path: ".config/mole/whitelist")
+        self.stateDirectory = stateDirectory
+            ?? URL.applicationSupportDirectory.appending(path: "dig", directoryHint: .isDirectory)
+    }
+
+    private var backupURL: URL { stateDirectory.appending(path: "whitelist.backup") }
+    private var sentinelURL: URL { stateDirectory.appending(path: "whitelist.inprogress") }
+
+    // MARK: - Scoped protection
+
+    /// Runs `body` with `paths` protected, restoring the user's file afterwards
+    /// whether `body` succeeds, throws, or is cancelled.
+    ///
+    /// Scoped rather than begin/end on purpose: there is no way for a caller to
+    /// forget the restore.
+    /// `isolation` makes the body run in the caller's actor context rather than
+    /// hopping out of it, so a `@MainActor` model can pass a closure that
+    /// touches its own state without it having to be `Sendable`.
+    public func withProtectedPaths<T>(
+        _ paths: [String],
+        isolation: isolated (any Actor)? = #isolation,
+        _ body: () async throws -> T
+    ) async throws -> T {
+        let session = Session(
+            id: UUID().uuidString,
+            whitelistPath: whitelistURL.path(percentEncoded: false),
+            backupPath: backupURL.path(percentEncoded: false),
+            originalExisted: FileManager.default.fileExists(
+                atPath: whitelistURL.path(percentEncoded: false)
+            ),
+            startedAt: Date()
+        )
+
+        try begin(session: session, protecting: paths)
+        do {
+            let result = try await body()
+            try end(session: session)
+            return result
+        } catch {
+            // Restore even on cancellation; a half-applied whitelist is worse
+            // than the operation not having happened.
+            try? end(session: session)
+            throw error
+        }
+    }
+
+    // MARK: - Recovery
+
+    public enum RecoveryOutcome: Sendable, Equatable {
+        case nothingToDo
+        /// A previous run died; the user's file has been put back.
+        case restored(sessionID: String)
+        /// A previous run died and the backup was missing, so the managed block
+        /// was stripped instead.
+        case strippedManagedBlock(sessionID: String)
+    }
+
+    /// Call once at launch, before anything reads or writes the whitelist.
+    @discardableResult
+    public func recover() throws -> RecoveryOutcome {
+        guard let data = try? Data(contentsOf: sentinelURL),
+              let session = try? JSONDecoder().decode(Session.self, from: data)
+        else { return .nothingToDo }
+
+        if FileManager.default.fileExists(atPath: backupURL.path(percentEncoded: false)) {
+            try restoreFromBackup(session: session)
+            try clearState()
+            return .restored(sessionID: session.id)
+        }
+
+        try stripManagedBlock()
+        try clearState()
+        return .strippedManagedBlock(sessionID: session.id)
+    }
+
+    // MARK: - Phases
+
+    /// Internal rather than private so tests can stage a genuine interrupted
+    /// session — applying the block and sentinel with no restore, which is the
+    /// on-disk state a crash leaves. Throwing inside `withProtectedPaths` would
+    /// not reproduce it, because that path restores by design.
+    func begin(session: Session, protecting paths: [String]) throws {
+        try FileManager.default.createDirectory(
+            at: stateDirectory, withIntermediateDirectories: true
+        )
+        try FileManager.default.createDirectory(
+            at: whitelistURL.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+
+        let original = (try? String(contentsOf: whitelistURL, encoding: .utf8)) ?? ""
+
+        // Backup first: if anything below fails, the user's file is already safe.
+        try Data(original.utf8).write(to: backupURL, options: .atomic)
+        try JSONEncoder().encode(session).write(to: sentinelURL, options: .atomic)
+
+        try Data(Self.compose(original: original, protecting: paths).utf8)
+            .write(to: whitelistURL, options: .atomic)
+    }
+
+    private func end(session: Session) throws {
+        try restoreFromBackup(session: session)
+        try clearState()
+    }
+
+    private func restoreFromBackup(session: Session) throws {
+        let backup = (try? Data(contentsOf: backupURL)) ?? Data()
+
+        if session.originalExisted {
+            try backup.write(to: whitelistURL, options: .atomic)
+        } else {
+            // The user had no whitelist before dig ran. Leaving an empty file
+            // behind would be a visible, if harmless, change to their config.
+            try? FileManager.default.removeItem(at: whitelistURL)
+        }
+    }
+
+    /// Last-resort restore: remove dig's block and keep everything else.
+    private func stripManagedBlock() throws {
+        guard let current = try? String(contentsOf: whitelistURL, encoding: .utf8) else { return }
+        let cleaned = Self.removingManagedBlock(from: current)
+
+        if cleaned.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            try? FileManager.default.removeItem(at: whitelistURL)
+        } else {
+            try Data(cleaned.utf8).write(to: whitelistURL, options: .atomic)
+        }
+    }
+
+    private func clearState() throws {
+        try? FileManager.default.removeItem(at: sentinelURL)
+        try? FileManager.default.removeItem(at: backupURL)
+    }
+
+    // MARK: - Text handling
+
+    static func compose(original: String, protecting paths: [String]) -> String {
+        var out = original
+        if !out.isEmpty && !out.hasSuffix("\n") { out += "\n" }
+        out += beginMarker + "\n"
+        // De-duplicate but keep the review screen's ordering, which the user
+        // chose and may recognise.
+        var seen = Set<String>()
+        for path in paths where seen.insert(path).inserted {
+            out += path + "\n"
+        }
+        out += endMarker + "\n"
+        return out
+    }
+
+    static func removingManagedBlock(from text: String) -> String {
+        var kept: [String] = []
+        var inside = false
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix(beginMarker) { inside = true; continue }
+            if trimmed.hasPrefix(endMarker) { inside = false; continue }
+            if !inside { kept.append(String(line)) }
+        }
+        // split(omittingEmptySubsequences: false) leaves a trailing "" for a
+        // text ending in a newline; drop it so the file does not grow a blank
+        // line each time through.
+        if kept.last?.isEmpty == true { kept.removeLast() }
+        return kept.isEmpty ? "" : kept.joined(separator: "\n") + "\n"
+    }
+
+    struct Session: Codable, Sendable {
+        let id: String
+        let whitelistPath: String
+        let backupPath: String
+        let originalExisted: Bool
+        let startedAt: Date
+    }
+}

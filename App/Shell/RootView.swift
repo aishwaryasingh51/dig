@@ -69,6 +69,8 @@ struct RootView: View {
         switch selection {
         case .burrow:
             BurrowView(client: client)
+        case .clean:
+            CleanView(client: client)
         default:
             ComingSoonView(section: selection)
         }
