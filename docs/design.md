@@ -1,5 +1,9 @@
 # dig — design
 
+Maintained alongside the code. When a visual, motion or copy convention changes,
+change it here in the same commit — and note it in
+[progress.md](progress.md). See *Keeping the docs true* in `CLAUDE.md`.
+
 ## The idea
 
 A mole digging through earth. You surface into lamplight; you tunnel down into
@@ -110,6 +114,28 @@ inside. Warm palette, readable at 16pt in the dock and the tab bar.
 
 Dashboard tiles are a `LazyVGrid` with `.adaptive(minimum: 210)`, so the grid
 reflows from one column to four as the window grows without breakpoints.
+
+## Destructive screens
+
+Clean, Apps, Purge and Installers can remove files. They follow one shape:
+
+1. **Preview before anything happens.** The screen opens on an explanation and
+   a Scan button, not on a running operation.
+2. **Everything is ticked by default**, because that is what the CLI would do.
+   The user unticks to keep. The footer states the outcome in the user's terms —
+   "132 items · 4.64 GB", plus "N kept" when anything is protected.
+3. **Show the CLI's own numbers.** Sizes come from Mole's strings
+   (`103.4MB`), not from dig's re-parse of them. dig's parsed bytes are for
+   totals and sorting only.
+4. **Admit gaps.** If the preview could not be fully read, say how many entries
+   are missing and what will happen to them. A short list the user believes is
+   complete is worse than an honest one.
+5. **Say what was protected on failure.** The error state confirms the whitelist
+   was restored, because that is the user's actual worry.
+
+Destructive buttons use `digClay` (the primary accent), never `digRust` — rust
+marks a *warning about* destruction, not the ordinary act of cleaning, which is
+the whole point of the app.
 
 ## Writing
 

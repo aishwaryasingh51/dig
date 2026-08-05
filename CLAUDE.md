@@ -2,6 +2,34 @@
 
 Working notes for dig. Read this before changing anything.
 
+## Start here
+
+**[docs/progress.md](docs/progress.md) is the live status of the project** —
+what is built, what is next, what has been verified, what is still risky. Read
+it first to orient, and update it as part of whatever you change.
+
+## Keeping the docs true
+
+These four documents are maintained together with the code, not after it:
+
+| Document | Holds |
+|---|---|
+| `CLAUDE.md` | Invariants, CLI quirks, build commands — anything that would cause a bug if forgotten |
+| `docs/progress.md` | Status, milestones, verified findings, risks |
+| `docs/design.md` | Palette, Liquid Glass rules, motion, writing, accessibility |
+| `docs/requirements.md` | Scope: what dig must do and must not do |
+
+A `Stop` hook (`.claude/hooks/check-docs.sh`, wired in `.claude/settings.json`)
+blocks a session that leaves uncommitted Swift changes without touching
+`docs/progress.md`. It stays silent when source and docs are committed together.
+
+When you change code, ask which of the four is now wrong:
+
+- New invariant, gotcha, or CLI quirk → `CLAUDE.md`
+- Anything at all → `docs/progress.md` (marker, finding, or risk)
+- New colour, glass rule, motion or copy convention → `docs/design.md`
+- Scope added, dropped, or reinterpreted → `docs/requirements.md`
+
 ## What dig is
 
 A native macOS app that drives [tw93/Mole](https://github.com/tw93/Mole) (`mo`),
@@ -24,8 +52,8 @@ DigKit/              Swift package — all CLI logic, no UI
     Process/         MoleProcess (one-shot), MoleStream (streaming)
     Models/          Codable models for the CLI's JSON
     Parsing/         clean-list.txt parser
-    Runtime/         locating and (later) installing the CLI
-    Support/         helpers
+    Runtime/         locating the CLI; WhitelistManager
+    Support/         ByteString, HardwareTopology, DeviceCapability, DisplayProfile
   Tests/DigKitTests/
     Fixtures/        real CLI output, scrubbed — the contract under test
 ```
@@ -47,11 +75,20 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
   xcodebuild -project dig.xcodeproj -scheme dig -configuration Debug \
   CODE_SIGNING_ALLOWED=NO build
 
-# DigKit
+# DigKit — fast suite (~33s)
 cd DigKit && swift test
+
+# Live clean tests, opt-in (~150s: each dry run scans system paths too).
+# Run before touching anything in the clean path.
+cd DigKit && DIG_LIVE_CLEAN_TESTS=1 swift test --filter WhitelistLiveTests
 ```
 
-The live-CLI tests skip themselves when no `mo` is installed, and are read-only.
+The live-CLI tests skip themselves when no `mo` is installed, and are read-only:
+nothing in any suite deletes, uninstalls, or escalates privileges.
+
+Filter by **type name** (`--filter WhitelistLiveTests`), not by the display name
+in `@Suite("…")` — a filter with spaces matches nothing and reports "0 tests"
+rather than failing, which reads exactly like a pass.
 
 ## Invariants
 
@@ -79,10 +116,23 @@ which is polluted by concurrent tests and hides real leaks.
 
 Selective cleaning works by writing *deselected* paths into
 `~/.config/mole/whitelist`, which Mole honours as protection, then running
-`mo clean`. This mutates a real user file. Any code path that writes it must
-back it up, drop a sentinel, and restore on the next launch if the sentinel
-survives. The file may not exist at all — handle creation and deletion, not just
+`mo clean`. This mutates a real user file. `WhitelistManager` owns this and is
+the only code allowed to touch that file: it backs up, drops a sentinel, writes
+a delimited block, restores, and recovers at launch if the sentinel survives.
+The file may not exist at all — handle creation and deletion, not just
 modification.
+
+Use the scoped `withProtectedPaths(_:_:)` API; never add a begin/end pair a
+caller could forget to close. `recover()` must run before anything else reads or
+writes the whitelist — it is called from `RuntimeState.resolve()`.
+
+### 3a. Selection is tracked as deselections
+
+`CleanReviewModel` stores the paths the user **unticked**, not the ones they
+kept ticked. Mole has no "clean only these" mode, so the ticked set is never
+handed to a delete command — the unticked set becomes whitelist protection.
+Keep it that way: a lost entry then means an item gets cleaned (recoverable from
+the Trash, logged in history) rather than something unseen being deleted.
 
 ### 4. Parse failures must fail toward under-cleaning
 
@@ -113,6 +163,30 @@ Where dig deletes anything itself (`purge`, `installer`), it uses
 - **Mole miscounts M5 cores.** It reports `p_core_count: 0` because it matches
   the perf level name "Performance"; the M5 calls that tier "Super". Use
   `HardwareTopology`, which reads `hw.perflevel*` from sysctl by position.
+
+## Swift 6 concurrency notes
+
+Two patterns that cost time the first time round:
+
+- **Crossing isolation with a closure.** `withProtectedPaths` takes
+  `isolation: isolated (any Actor)? = #isolation` so the body runs in the
+  caller's context. Without it a `@MainActor` model cannot pass a closure that
+  touches its own state ("sending value of non-Sendable type").
+- **`deinit` cannot touch actor-isolated stored properties.** `SystemMonitor`
+  has no `deinit`; releasing the model releases its `MoleWatch`, and *that*
+  deinit stops the process. Do not try to reintroduce a cleanup `deinit`.
+
+## Scaling to other Macs
+
+dig is developed on a 32 GB M5 but must behave on an 8 GB M1. Consult
+`DeviceCapability` rather than writing new hardware checks: it tiers by memory
+and answers whether ambient GPU work is affordable, how many treemap nodes to
+draw, the dashboard interval, and how eagerly to run on-device inference.
+Ambient effects must also stop on battery.
+
+`DisplayProfile` reads the real screen. Do not assume 120 Hz — a MacBook Air
+reports a fixed 60 (`minimumRefreshInterval == maximumRefreshInterval`) where
+ProMotion reports an adaptive range.
 
 ## Model decoding
 

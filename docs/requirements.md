@@ -1,5 +1,10 @@
 # dig — requirements
 
+Maintained alongside the code: when scope is added, dropped or reinterpreted,
+change it here in the same commit and note it in [progress.md](progress.md).
+Per-item build state lives in progress.md, not here — this file says *what dig
+must do*, that one says *how far along it is*.
+
 ## Goal
 
 Give the Mole CLI a native macOS interface that is at least as capable as the
@@ -20,7 +25,7 @@ representation of what the CLI can do — not a subset, and not a launcher.
 
 ## Functional
 
-### F1 — Burrow (dashboard) · *built*
+### F1 — Burrow (dashboard) · shipped
 
 Live system view driven by `mo status --watch`, at a 2-second interval.
 Health score, CPU (including per-core), memory, disk, network, battery, thermals,
@@ -31,12 +36,12 @@ Core topology is read from sysctl, not the CLI — Mole reports 0 performance
 cores on M5 because it matches the name "Performance" and the M5 calls that tier
 "Super".
 
-### F2 — Menu bar · *built*
+### F2 — Menu bar · shipped
 
 Always-available readout at a slower interval (5s). CPU, memory, free space,
 health. Opens the main window; quits the app.
 
-### F3 — Clean with review
+### F3 — Clean with review · shipped
 
 The flagship. Run `mo clean --dry-run`, parse the preview, present every
 candidate grouped by category with sizes, let the user deselect, then clean.
@@ -47,6 +52,10 @@ and running `mo clean`. **This mutates a real user file and must be crash-safe**
 
 Must show a total, a per-category total, and how many candidates dig could not
 parse — silently under-reporting is not acceptable.
+
+That Mole honours the whitelist is verified against the real CLI rather than
+assumed (`WhitelistLiveTests`). If that test ever fails, this feature must not
+ship in its current form.
 
 ### F4 — Analyze
 
