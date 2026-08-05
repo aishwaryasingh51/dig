@@ -20,6 +20,7 @@ not when asked — in the commit.**
 | `docs/progress.md` | Status, milestones, verified findings, risks |
 | `docs/design.md` | Palette, Liquid Glass rules, screen conventions, writing, accessibility |
 | `docs/requirements.md` | Scope: what dig must do and must not do |
+| `docs/mole-fit-comparison.md` | What the paid GUI does; the post-parity idea list |
 
 When you change code, ask which of these is now wrong:
 

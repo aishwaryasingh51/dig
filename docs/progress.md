@@ -224,6 +224,8 @@ comment at the relevant code.
 | Mole reports `p_core_count: 0` on M5 — it matches "Performance", the M5 says "Super" | `HardwareTopology` |
 | MacBook Air is fixed 60 Hz (`min == max` refresh interval), not ProMotion | `DisplayProfile` |
 | Mole release assets ship a `SHA256SUMS` covering every file | M5 design |
+| mole.fit is **not** a superset of the CLI — no `purge`, `installer` or `touchid` | parity plan |
+| Mole's `get_dir_size_kb` uses `du -skP`, so sizes are hardlink-aware within one candidate but double-count across candidates | `mole-bridge.sh` |
 | A `.icon` bundle in a synchronized folder needs no project edit — only `ASSETCATALOG_COMPILER_APPICON_NAME` | `scripts/genproj.py` |
 | A docs check that only looks at the working tree goes silent the moment work is committed | `check-docs.sh` |
 | A correct icon can still show as a placeholder: Launch Services caches per bundle id, so `lsregister -f` + `killall iconservicesagent Dock` is part of changing it | app icon |

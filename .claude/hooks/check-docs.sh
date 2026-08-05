@@ -23,7 +23,7 @@ root="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}"
 cd "$root" 2>/dev/null || exit 0
 git rev-parse --git-dir >/dev/null 2>&1 || exit 0
 
-DOCS=(README.md CLAUDE.md docs/progress.md docs/design.md docs/requirements.md)
+DOCS=(README.md CLAUDE.md docs/progress.md docs/design.md docs/requirements.md docs/mole-fit-comparison.md)
 
 emit() { # $1 = reason, $2 = short summary
     cat <<JSON
