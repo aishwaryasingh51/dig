@@ -64,6 +64,9 @@ struct RootView: View {
         .tint(.digClay)
     }
 
+    /// Exhaustive on purpose — no `default`. Adding a section to `DigSection`
+    /// then has to fail the build rather than silently render a placeholder,
+    /// which is how four sections sat in the sidebar doing nothing.
     @ViewBuilder
     private var detail: some View {
         switch selection {
@@ -75,30 +78,14 @@ struct RootView: View {
             AnalyzeView(client: client)
         case .apps:
             AppsView(client: client)
-        default:
-            ComingSoonView(section: selection)
+        case .purge:
+            SweepView(kind: .artifacts)
+        case .installers:
+            SweepView(kind: .installers)
+        case .optimize:
+            OptimizeView(client: client)
+        case .history:
+            HistoryView(client: client)
         }
-    }
-}
-
-/// Honest placeholder — dig ships sections as they are finished rather than
-/// showing dead controls that do nothing.
-private struct ComingSoonView: View {
-    let section: DigSection
-
-    var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: section.symbol)
-                .font(.system(size: 42))
-                .foregroundStyle(Color.digNose)
-            Text(section.title)
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(Color.digText)
-            Text("Not dug out yet.")
-                .foregroundStyle(Color.digTextSecondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.digBackground)
-        .navigationTitle(section.title)
     }
 }

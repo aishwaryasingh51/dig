@@ -1,0 +1,229 @@
+import SwiftUI
+import DigKit
+
+/// Runs `mo optimize` and streams its report.
+///
+/// Optimize works without privileges: the system-level steps are simply skipped
+/// when there is no sudo session, exactly as `clean` degrades. That is why this
+/// ships before the privileged helper — a partial optimize is useful, and the
+/// screen says plainly which parts need more access.
+@Observable
+@MainActor
+final class OptimizeModel {
+
+    enum Phase: Equatable {
+        case idle
+        case running(dryRun: Bool)
+        case finished(dryRun: Bool)
+        case failed(String)
+    }
+
+    struct Line: Identifiable, Sendable {
+        let id = UUID()
+        let text: String
+        /// `➤` section, `→` step, `◎` needs attention, `✓` already fine.
+        let marker: Character?
+
+        init(_ raw: String) {
+            let trimmed = raw.trimmingCharacters(in: .whitespaces)
+            marker = "➤→◎✓✗".contains(trimmed.first ?? " ") ? trimmed.first : nil
+            text = marker == nil ? trimmed : String(trimmed.dropFirst()).trimmingCharacters(in: .whitespaces)
+        }
+    }
+
+    private(set) var phase: Phase = .idle
+    private(set) var lines: [Line] = []
+
+    private let client: MoleClient
+    private var watch: MoleWatch<String>?
+    private var pump: Task<Void, Never>?
+
+    init(client: MoleClient) {
+        self.client = client
+    }
+
+    func run(dryRun: Bool) {
+        stop()
+        lines = []
+        phase = .running(dryRun: dryRun)
+
+        var arguments = ["optimize"]
+        if dryRun { arguments.append("--dry-run") }
+
+        let watch = MoleStream.lines(
+            MoleInvocation(
+                executable: client.executable,
+                arguments: arguments,
+                environmentOverrides: ["HOME": client.home.path(percentEncoded: false)]
+            )
+        )
+        self.watch = watch
+
+        pump = Task { [weak self] in
+            do {
+                for try await raw in watch.stream {
+                    guard !Task.isCancelled else { break }
+                    let clean = raw.strippingANSI()
+                    guard !clean.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
+                    self?.lines.append(Line(clean))
+                }
+                self?.phase = .finished(dryRun: dryRun)
+            } catch {
+                self?.phase = .failed(String(describing: error))
+            }
+        }
+    }
+
+    func stop() {
+        pump?.cancel()
+        pump = nil
+        watch?.stop()
+        watch = nil
+    }
+
+    var isRunning: Bool { if case .running = phase { true } else { false } }
+}
+
+private extension String {
+    func strippingANSI() -> String {
+        guard let pattern = try? Regex("\u{1B}\\[[0-9;]*[A-Za-z]") else { return self }
+        return replacing(pattern, with: "")
+    }
+}
+
+struct OptimizeView: View {
+    let client: MoleClient
+    @State private var model: OptimizeModel
+
+    init(client: MoleClient) {
+        self.client = client
+        _model = State(initialValue: OptimizeModel(client: client))
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if case .idle = model.phase {
+                intro
+            } else {
+                log
+                footer
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.digBackground)
+        .navigationTitle("Optimize")
+        .onDisappear { model.stop() }
+    }
+
+    private var intro: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "speedometer")
+                .font(.system(size: 44))
+                .foregroundStyle(Color.digNose)
+            Text("Refresh caches and services")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(Color.digText)
+            Text("Flushes DNS, rebuilds icon and QuickLook caches, repairs file\nassociations and optimises system databases.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Color.digTextSecondary)
+            Text("Steps needing administrator access are skipped for now.")
+                .font(.caption)
+                .foregroundStyle(Color.digAmber)
+
+            HStack(spacing: 10) {
+                Button("Preview") { model.run(dryRun: true) }
+                    .buttonStyle(.glass)
+                Button("Optimize") { model.run(dryRun: false) }
+                    .buttonStyle(.glassProminent)
+                    .tint(.digClay)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(24)
+    }
+
+    private var log: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 3) {
+                    ForEach(model.lines) { line in
+                        LogRow(line: line).id(line.id)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+            }
+            .onChange(of: model.lines.count) {
+                if let last = model.lines.last { proxy.scrollTo(last.id, anchor: .bottom) }
+            }
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 12) {
+            switch model.phase {
+            case .running(let dryRun):
+                ProgressView().controlSize(.small)
+                Text(dryRun ? "Previewing…" : "Optimizing…")
+                    .foregroundStyle(Color.digTextSecondary)
+            case .finished(let dryRun):
+                Image(systemName: "checkmark.circle").foregroundStyle(Color.digMoss)
+                Text(dryRun ? "Preview complete — nothing was changed" : "Finished")
+                    .foregroundStyle(Color.digText)
+            case .failed(let message):
+                Image(systemName: "exclamationmark.triangle").foregroundStyle(Color.digAmber)
+                Text(message)
+                    .foregroundStyle(Color.digTextSecondary)
+                    .lineLimit(2)
+            case .idle:
+                EmptyView()
+            }
+
+            Spacer(minLength: 8)
+
+            if model.isRunning {
+                Button("Stop") { model.stop() }
+                    .buttonStyle(.glass)
+            } else {
+                Button("Preview") { model.run(dryRun: true) }
+                    .buttonStyle(.glass)
+                Button("Optimize") { model.run(dryRun: false) }
+                    .buttonStyle(.glassProminent)
+                    .tint(.digClay)
+            }
+        }
+        .padding(14)
+        .background(.bar)
+    }
+}
+
+private struct LogRow: View {
+    let line: OptimizeModel.Line
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            switch line.marker {
+            case "➤":
+                Image(systemName: "chevron.right.circle.fill").foregroundStyle(Color.digClay)
+            case "✓":
+                Image(systemName: "checkmark").foregroundStyle(Color.digMoss)
+            case "◎":
+                Image(systemName: "info.circle").foregroundStyle(Color.digAmber)
+            case "✗":
+                Image(systemName: "xmark").foregroundStyle(Color.digRust)
+            case "→":
+                Image(systemName: "arrow.right").foregroundStyle(Color.digTextSecondary)
+            default:
+                Image(systemName: "circle.fill").foregroundStyle(.clear).frame(width: 1)
+            }
+
+            Text(line.text)
+                .font(line.marker == "➤" ? .callout.weight(.semibold) : .callout)
+                .foregroundStyle(line.marker == "➤" ? Color.digText : Color.digTextSecondary)
+                .textSelection(.enabled)
+        }
+        .font(.caption)
+        .padding(.leading, line.marker == "➤" ? 0 : 14)
+        .accessibilityElement(children: .combine)
+    }
+}

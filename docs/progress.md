@@ -24,9 +24,9 @@ Last updated: 2026-08-05 · macOS 26.6 · Xcode 26.6 · Mole CLI 1.48.1
 | | |
 |---|---|
 | Build | ✅ `BUILD SUCCEEDED`, arm64, macOS 26.0 target |
-| Tests | ✅ 73 passing in 11 suites (~34s), plus 3 opt-in live tests |
-| Commits | 5 |
-| Sections shipped | 4 of 8 (Burrow, Clean, Analyze, Apps) |
+| Tests | ✅ 88 passing in 13 suites (~33s), plus 3 opt-in live tests |
+| Commits | 6 |
+| Sections shipped | **8 of 8** — every sidebar item works |
 | App icon | ✅ shovel, verified rendering via Launch Services |
 
 ---
@@ -106,6 +106,11 @@ On-device, scaled by `DeviceCapability`. Chosen uses:
 - ⏳ Soil-grain / tunnel-depth shaders via `.colorEffect` / `.layerEffect`
 - ⏳ Gate ambient effects on tier **and** battery state
 
+### M8b — Optimize ✅
+
+- ✅ Streams `mo optimize` into a marker-aware log view
+- ✅ Runs unprivileged; system steps skipped, and the screen says so 🔬
+
 ### M9 — Privileged helper ⏳
 
 - ⏳ `dig-helper` target, `SMAppService.daemon` registration
@@ -114,14 +119,16 @@ On-device, scaled by `DeviceCapability`. Chosen uses:
 - ⏳ Unlocks Optimize and system-cache cleaning
 - ⚠️ Needs a Developer ID cert; only an Apple Development cert is present
 
-### M10 — Purge + Installers ⏳
+### M10 — Purge + Installers ✅
 
-- ⏳ Enumerate via `--dry-run`, dig's own selection UI
-- ⏳ Delete with `FileManager.trashItem` — Trash only, never `removeItem`
+- ✅ `DiskScanner` — native enumeration; CLI cannot enumerate non-interactively 🔬
+- ✅ `TrashRemover` — Trash only, partial-failure reporting
+- ✅ Shared `SweepView`; nothing selected by default
+- ✅ 15 tests, incl. "never offers source, .git, vendor or Pods"
 
-### M11 — History ⏳
+### M11 — History ✅
 
-- ⏳ Session timeline, per-file deletions, recoverability shown
+- ✅ Session timeline, per-file deletions, recoverability shown
 
 ### M12 — Ship 🚧
 
@@ -151,6 +158,9 @@ comment at the relevant code.
 | A correct icon can still show as a placeholder: Launch Services caches per bundle id, so `lsregister -f` + `killall iconservicesagent Dock` is part of changing it | app icon |
 | `.tint()` does not colour sidebar selection — that needs an `AccentColor` asset | `Assets.xcassets` |
 | Mole reports `memory.pressure` as an empty string on this hardware | `BurrowView` |
+| `purge --dry-run` lists nothing without a TTY; `installer --dry-run` paginates. Neither can be scraped correctly | `DiskScanner` |
+| `optimize --dry-run` *does* work non-interactively, so Optimize ships before the helper | `OptimizeView` |
+| `URL.path(percentEncoded:)` appends a trailing slash for directory URLs but not files | `ScanCandidate.init` |
 
 ---
 
@@ -169,15 +179,19 @@ comment at the relevant code.
 
 ## Next up
 
-1. **M7 Foundation Models** — slots into the Clean review and Analyze already built
+All eight sections work. What is left is depth rather than breadth:
+
+1. **M7 Foundation Models** — explanations in Clean, natural-language Analyze
 2. **M5 self-managing runtime** — makes dig standalone without Homebrew
-3. **M10/M11 Purge, Installers, History** — the last three sections
-4. Before any real-world clean: exercise M3 on a throwaway macOS account
+3. **M9 privileged helper** — widens Optimize and system-cache Clean
+4. **M8 GPU work** — measure the Canvas treemap before reaching for Metal
+5. Before any real-world clean: exercise M3 on a throwaway macOS account
 
 ## Commit log
 
 | Commit | What |
 |---|---|
+| `135964a` | Analyze + Apps; dashboard spacing and accent fixes |
 | `58917e9` | App icon |
 | `899ae85` | progress.md + self-maintaining docs |
 | `dc67102` | Clean review + whitelist mechanism proven |

@@ -57,29 +57,46 @@ That Mole honours the whitelist is verified against the real CLI rather than
 assumed (`WhitelistLiveTests`). If that test ever fails, this feature must not
 ship in its current form.
 
-### F4 — Analyze
+### F4 — Analyze · shipped
 
 Disk treemap from `mo analyze --json <path>`. One directory level per call;
 drilling down re-invokes. Results cached per path. Must handle the flag-before-
 path requirement.
 
-### F5 — Apps
+### F5 — Apps · shipped
 
 Inventory from `mo uninstall --list` with real app icons, size and source
 (Homebrew / direct). Uninstall drives `mo uninstall <name>` with `"y\n"` on
 stdin. Dry-run preview before any removal.
 
-### F6 — Purge and Installers
+### F6 — Purge and Installers · shipped
 
-Both CLI commands are TUI-locked, so dig enumerates candidates via `--dry-run`
-and performs deletion itself. **Deletion is to the Trash only** — always
-recoverable, never `removeItem`.
+Both CLI commands are TUI-locked, so dig does the work itself. **Deletion is to
+the Trash only** — always recoverable, never `removeItem`.
 
-### F7 — Optimize
+**Enumeration is native, not scraped from `--dry-run`.** The original plan was to
+parse the dry runs; testing both against a non-TTY stdin showed that cannot be
+correct:
 
-`mo optimize` via the privileged helper, streaming output into a log view.
+- `mo purge --dry-run` lists nothing at all without a terminal — it prints
+  "No items selected" and exits, because the candidate list only exists inside
+  the interactive selector.
+- `mo installer --dry-run` renders a paginated TUI with cursor control, so
+  scraping would capture the first page only.
 
-### F8 — History
+Either would show the user a subset while implying it was everything, which
+violates N2. `DiskScanner` walks the filesystem instead, using Mole's own
+`purge_paths` config for roots. Its artifact list is deliberately conservative:
+only directories a build tool regenerates from source, never `.git`, `vendor` or
+`Pods`.
+
+### F7 — Optimize · shipped (unprivileged)
+
+`mo optimize` streamed into a log view. Runs without the privileged helper — the
+system-level steps are skipped exactly as `clean` degrades, and the screen says
+so. The helper (F10) widens what it can do; it does not gate the feature.
+
+### F8 — History · shipped
 
 Activity timeline from `mo history --json`, including per-file deletion records
 and whether each was recoverable.
