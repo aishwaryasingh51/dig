@@ -27,6 +27,7 @@ Last updated: 2026-08-05 · macOS 26.6 · Xcode 26.6 · Mole CLI 1.48.1
 | Tests | ✅ 60 passing in 10 suites (~33s), plus 3 opt-in live tests |
 | Commits | 3 |
 | Sections shipped | 2 of 8 (Burrow, Clean) |
+| App icon | ✅ compiles to `dig.icns` + `Assets.car` |
 
 ---
 
@@ -121,9 +122,9 @@ On-device, scaled by `DeviceCapability`. Chosen uses:
 
 - ⏳ Session timeline, per-file deletions, recoverability shown
 
-### M12 — Ship ⏳
+### M12 — Ship 🚧
 
-- ⏳ App icon
+- ✅ App icon — Icon Composer `.icon`, shovel over a copper gradient, glass layers 🔬
 - ⏳ Developer ID signing + notarisation
 - ⏳ Public repo, GPL-3.0, Mole credited
 
@@ -145,6 +146,7 @@ comment at the relevant code.
 | Mole reports `p_core_count: 0` on M5 — it matches "Performance", the M5 says "Super" | `HardwareTopology` |
 | MacBook Air is fixed 60 Hz (`min == max` refresh interval), not ProMotion | `DisplayProfile` |
 | Mole release assets ship a `SHA256SUMS` covering every file | M5 design |
+| A `.icon` bundle in a synchronized folder needs no project edit — only `ASSETCATALOG_COMPILER_APPICON_NAME` | `scripts/genproj.py` |
 
 ---
 

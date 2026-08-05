@@ -104,8 +104,25 @@ SF Symbols only, so weights and optical sizes stay consistent with the OS.
 
 The menu bar uses `mountain.2.fill` — a soil mound, legible at 16pt.
 
-App icon: a burrow entrance with a mound of turned earth, mole silhouette
-inside. Warm palette, readable at 16pt in the dock and the tab bar.
+### App icon
+
+`App/Resources/dig.icon`, authored in Icon Composer (Xcode 26's `.icon`
+format — a bundle of `icon.json` plus layer PNGs, not an asset-catalog
+imageset).
+
+A **shovel** standing in earth: the dome is the blade, the vertical pill the
+shaft, the horizontal pill the grip. It sits on a linear gradient from copper
+(`srgb 0.668, 0.475, 0.259` — the palette's `digCopper`) at the base up to white,
+so the tool reads as rising out of soil. The three layers carry Icon Composer's
+`glass: true`, which ties the icon to the Liquid Glass surfaces inside the app.
+
+The verb, not the animal: the app is called dig, and a shovel survives being
+scaled to 16pt in a way a mole silhouette would not.
+
+Wired via `ASSETCATALOG_COMPILER_APPICON_NAME = dig` in `scripts/genproj.py`.
+The build compiles it to `dig.icns` plus an `Assets.car` entry and sets
+`CFBundleIconName`. Because `App/` is a synchronized folder, dropping the
+`.icon` in needed no project edit.
 
 ## Layout
 
