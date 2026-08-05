@@ -25,7 +25,7 @@ Last updated: 2026-08-05 · macOS 26.6 · Xcode 26.6 · Mole CLI 1.48.1
 |---|---|
 | Build | ✅ `BUILD SUCCEEDED`, arm64, macOS 26.0 target |
 | Tests | ✅ 88 passing in 13 suites (~33s), plus 3 opt-in live tests |
-| Commits | 6 |
+| Commits | 7 · pushed to a private GitHub repo |
 | Sections shipped | **8 of 8** — every sidebar item works |
 | App icon | ✅ shovel, verified rendering via Launch Services |
 
@@ -132,6 +132,8 @@ On-device, scaled by `DeviceCapability`. Chosen uses:
 
 ### M12 — Ship 🚧
 
+- ✅ Private GitHub repo (`aishwaryasingh51/dig`), branch `main`
+- ⏳ Flip to public once Clean has run outside a sandboxed HOME
 - ✅ App icon — Icon Composer `.icon`, shovel over a copper gradient, glass layers 🔬
 - ⏳ Developer ID signing + notarisation
 - ⏳ Public repo, GPL-3.0, Mole credited
@@ -191,6 +193,7 @@ All eight sections work. What is left is depth rather than breadth:
 
 | Commit | What |
 |---|---|
+| `c06897f` | Every sidebar section works |
 | `135964a` | Analyze + Apps; dashboard spacing and accent fixes |
 | `58917e9` | App icon |
 | `899ae85` | progress.md + self-maintaining docs |
