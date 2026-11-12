@@ -53,10 +53,12 @@ public struct MoleClient: Sendable {
     /// Hold the returned watch for as long as you want samples; releasing it or
     /// calling `stop()` kills the process. Breaking out of the loop alone is not
     /// enough while something still holds the watch.
-    public func statusWatch(interval: Duration = .seconds(2)) -> MoleWatch<SystemStatus> {
+    public func statusWatch(
+        interval: Duration = .seconds(2), alerts: ProcessAlertSettings = .moleDefaults
+    ) -> MoleWatch<SystemStatus> {
         MoleStream.decoded(
             SystemStatus.self,
-            from: invocation(["status", "--watch", "--interval", interval.moleFormatted])
+            from: invocation(["status", "--watch", "--interval", interval.moleFormatted] + alerts.arguments)
         )
     }
 

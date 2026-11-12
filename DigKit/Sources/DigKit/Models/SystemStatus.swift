@@ -330,17 +330,30 @@ extension SystemStatus {
         }
     }
 
+    /// A process Mole has seen above its CPU threshold for its whole window.
+    /// Fields follow Mole 1.71's `main.ProcessAlert`.
     public struct ProcessAlert: Decodable, Sendable, Identifiable {
         public var id: Int { pid }
         public var pid = 0
-        public var name = "", message = ""
-        public var cpu = 0.0
+        public var name = "", command = ""
+        public var cpu = 0.0, threshold = 0.0
+        /// Go duration string, e.g. "5m0s".
+        public var window = ""
+        public var triggeredAt = ""
+        /// "active" while the process is still over the threshold.
+        public var status = ""
         public init() {}
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
-            pid = c.v(.pid, 0); name = c.v(.name, "")
-            message = c.v(.message, ""); cpu = c.v(.cpu, 0)
+            pid = c.v(.pid, 0); name = c.v(.name, ""); command = c.v(.command, "")
+            cpu = c.v(.cpu, 0); threshold = c.v(.threshold, 0); window = c.v(.window, "")
+            triggeredAt = c.v(.triggeredAt, ""); status = c.v(.status, "")
         }
-        enum CodingKeys: String, CodingKey { case pid, name, message, cpu }
+        enum CodingKeys: String, CodingKey {
+            case pid, name, command, cpu, threshold, window, status
+            case triggeredAt = "triggered_at"
+        }
+        /// Older releases sent no status; treat an alert without one as active.
+        public var isActive: Bool { status.isEmpty || status == "active" }
     }
 }

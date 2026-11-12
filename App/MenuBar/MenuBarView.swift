@@ -13,15 +13,31 @@ final class MenuBarMonitor {
     static let idleInterval: Duration = .seconds(5)
     private var client: MoleClient?
 
+    /// `mo status --proc-cpu-*`, kept per user. Changing it restarts the stream.
+    var alerts: ProcessAlertSettings = MenuBarMonitor.storedAlerts {
+        didSet {
+            guard alerts != oldValue else { return }
+            if let data = try? JSONEncoder().encode(alerts) {
+                UserDefaults.standard.set(data, forKey: Self.alertsKey)
+            }
+            setInterval(monitor.interval ?? Self.idleInterval, force: true)
+        }
+    }
+    private static let alertsKey = "processAlertSettings"
+    private static var storedAlerts: ProcessAlertSettings {
+        UserDefaults.standard.data(forKey: alertsKey)
+            .flatMap { try? JSONDecoder().decode(ProcessAlertSettings.self, from: $0) } ?? .moleDefaults
+    }
+
     func start(client: MoleClient) {
         self.client = client
-        monitor.start(client: client, interval: Self.idleInterval)
+        monitor.start(client: client, interval: Self.idleInterval, alerts: alerts)
     }
 
     /// Switches the shared stream's cadence; a no-op if it is already there.
     func setInterval(_ interval: Duration, force: Bool = false) {
         guard let client, force || monitor.interval != interval else { return }
-        monitor.start(client: client, interval: interval)
+        monitor.start(client: client, interval: interval, alerts: alerts)
     }
 
     func stop() { monitor.stop() }

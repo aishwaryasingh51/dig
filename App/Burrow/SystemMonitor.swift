@@ -37,14 +37,14 @@ final class SystemMonitor {
 
     private(set) var interval: Duration?
 
-    func start(client: MoleClient, interval: Duration = .seconds(2)) {
+    func start(client: MoleClient, interval: Duration = .seconds(2), alerts: ProcessAlertSettings = .moleDefaults) {
         stop()
         self.interval = interval
         // A restart to change interval keeps showing the last sample rather
         // than flashing "connecting"; histories carry on across it.
         state = status == nil ? .connecting : .running
 
-        let watch = client.statusWatch(interval: interval)
+        let watch = client.statusWatch(interval: interval, alerts: alerts)
         self.watch = watch
 
         pump = Task { [weak self] in

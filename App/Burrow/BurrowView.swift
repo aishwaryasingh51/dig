@@ -36,6 +36,11 @@ struct BurrowView: View {
         VStack(spacing: 20) {
             header(status)
 
+            let alerts = status.processAlerts.filter(\.isActive)
+            if !alerts.isEmpty {
+                ProcessAlertBanner(alerts: alerts)
+            }
+
             DigGlassGroup(spacing: 16) {
                 LazyVGrid(columns: columns, spacing: 16) {
                     MetricTile(
@@ -210,5 +215,45 @@ private extension Array where Element == Double {
     func normalised() -> [Double] {
         guard let peak = self.max(), peak > 0 else { return map { _ in 0 } }
         return map { $0 / peak }
+    }
+}
+
+/// Processes Mole has seen above its CPU threshold for the whole alert window.
+private struct ProcessAlertBanner: View {
+    let alerts: [SystemStatus.ProcessAlert]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("High CPU", systemImage: "flame")
+                .font(.headline)
+                .foregroundStyle(Color.digAmber)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(alerts) { alert in
+                HStack(alignment: .firstTextBaseline) {
+                    Text(alert.name)
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(Color.digText)
+                    Text("\(Int(alert.cpu.rounded()))% for over \(Self.readable(alert.window)) (alert above \(Int(alert.threshold))%)")
+                        .font(.callout)
+                        .foregroundStyle(Color.digTextSecondary)
+                    Spacer()
+                    Text("pid \(alert.pid)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(Color.digTextSecondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .digCard(cornerRadius: 14)
+    }
+
+    /// "5m0s" → "5m"; Go's duration strings carry zero units.
+    static func readable(_ window: String) -> String {
+        var w = window
+        if w.hasSuffix("m0s") { w.removeLast(2) }
+        if w.hasSuffix("h0m") { w.removeLast(2) }
+        return w.isEmpty ? "a while" : w
     }
 }

@@ -31,6 +31,26 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(Color.digTextSecondary)
             }
+            Section("High-CPU alerts") {
+                let menuBar = runtime.menuBar
+                Toggle("Alert when a process stays busy", isOn: Binding(
+                    get: { menuBar.alerts.enabled },
+                    set: { menuBar.alerts.enabled = $0 }
+                ))
+                Stepper(value: Binding(get: { menuBar.alerts.threshold }, set: { menuBar.alerts.threshold = $0 }),
+                        in: 25...800, step: 25) {
+                    LabeledContent("Above", value: "\(menuBar.alerts.threshold)% CPU")
+                }
+                .disabled(!menuBar.alerts.enabled)
+                Stepper(value: Binding(get: { menuBar.alerts.windowMinutes }, set: { menuBar.alerts.windowMinutes = $0 }),
+                        in: 1...60) {
+                    LabeledContent("For at least", value: "\(menuBar.alerts.windowMinutes) min")
+                }
+                .disabled(!menuBar.alerts.enabled)
+                Text("Mole watches for these (mo status --proc-cpu-*). 100% is one full core. Burrow shows any it raises.")
+                    .font(.caption)
+                    .foregroundStyle(Color.digTextSecondary)
+            }
             Section("This Mac") {
                 LabeledContent("Hardware") { Text(DeviceCapability.current.summary) }
                 LabeledContent("Dashboard refresh") {
