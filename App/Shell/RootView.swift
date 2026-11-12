@@ -1,10 +1,9 @@
 import SwiftUI
 import DigKit
 
-/// Sections of the app, in the order a tunnel gets dug: look around, clear the
-/// way, then survey what is left.
+/// Sections of the app, in sidebar order. ⌘1–⌘9 follow this order.
 enum DigSection: String, CaseIterable, Identifiable {
-    case burrow, clean, analyze, apps, purge, installers, optimize, history, mole
+    case burrow, clean, purge, installers, apps, analyze, history, optimize, mole
 
     var id: String { rawValue }
 
@@ -12,35 +11,54 @@ enum DigSection: String, CaseIterable, Identifiable {
         switch self {
         case .burrow: "Burrow"
         case .clean: "Clean"
-        case .analyze: "Analyze"
-        case .apps: "Apps"
         case .purge: "Purge"
         case .installers: "Installers"
-        case .optimize: "Optimize"
+        case .apps: "Apps"
+        case .analyze: "Analyze"
         case .history: "History"
+        case .optimize: "Optimize"
         case .mole: "Mole"
         }
     }
 
     var symbol: String {
         switch self {
-        case .burrow: "chart.bar.xaxis.ascending"
+        case .burrow: "gauge.with.dots.needle.67percent"
         case .clean: "sparkles"
-        case .analyze: "chart.pie"
-        case .apps: "square.grid.3x3"
         case .purge: "shippingbox"
         case .installers: "arrow.down.app"
-        case .optimize: "speedometer"
+        case .apps: "square.grid.3x3"
+        case .analyze: "chart.pie"
         case .history: "clock.arrow.circlepath"
+        case .optimize: "wand.and.stars"
         case .mole: "wrench.and.screwdriver"
         }
     }
 
-    /// Sections that can delete things, flagged so the UI can mark them.
-    var isDestructive: Bool {
+    /// Sidebar groups. Apple: no more than two levels, succinct labels.
+    enum Group: CaseIterable {
+        case overview, freeUpSpace, inspect, maintain
+
+        var title: String? {
+            switch self {
+            case .overview: nil
+            case .freeUpSpace: "Free Up Space"
+            case .inspect: "Inspect"
+            case .maintain: "Maintain"
+            }
+        }
+
+        var sections: [DigSection] {
+            DigSection.allCases.filter { $0.group == self }
+        }
+    }
+
+    var group: Group {
         switch self {
-        case .clean, .apps, .purge, .installers: true
-        case .burrow, .analyze, .optimize, .history, .mole: false
+        case .burrow: .overview
+        case .clean, .purge, .installers, .apps: .freeUpSpace
+        case .analyze, .history: .inspect
+        case .optimize, .mole: .maintain
         }
     }
 }
@@ -55,36 +73,49 @@ struct RootView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(DigSection.allCases, selection: Binding(
+            List(selection: Binding(
                 get: { models.selection },
                 set: { if let new = $0 { models.selection = new } }
-            )) { section in
-                NavigationLink(value: section) {
-                    HStack {
-                        Label(section.title, systemImage: section.symbol)
-                        Spacer(minLength: 4)
-                        if models.gate.active == section {
-                            ProgressView()
-                                .controlSize(.mini)
-                                .accessibilityLabel("Running")
-                        }
+            )) {
+                ForEach(DigSection.Group.allCases, id: \.self) { group in
+                    if let title = group.title {
+                        Section(title) { rows(group.sections) }
+                    } else {
+                        rows(group.sections)
                     }
                 }
-                .badge(models.badge(for: section).map { Text($0) })
             }
-            .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
-            .listStyle(.sidebar)
-            .tint(.digClay)
+            .navigationSplitViewColumnWidth(min: 190, ideal: 215, max: 280)
         } detail: {
             detail
-                .frame(minWidth: 620, minHeight: 460)
+                .frame(minWidth: 640, minHeight: 480)
                 .safeAreaInset(edge: .top, spacing: 0) {
                     if models.isUntestedVersion, let version = models.cliVersion {
-                        UntestedVersionBanner(version: version)
+                        UntestedVersionNotice(version: version)
                     }
                 }
         }
-        .tint(.digClay)
+    }
+
+    private func rows(_ sections: [DigSection]) -> some View {
+        ForEach(sections) { section in
+            Label {
+                HStack {
+                    Text(section.title)
+                    Spacer(minLength: 4)
+                    // The section doing work keeps showing it from anywhere.
+                    if models.gate.active == section {
+                        ProgressView()
+                            .controlSize(.mini)
+                            .accessibilityLabel("Running")
+                    }
+                }
+            } icon: {
+                Image(systemName: section.symbol)
+            }
+            .badge(models.badge(for: section).map { Text($0) })
+            .tag(section)
+        }
     }
 
     /// Exhaustive on purpose — no `default`. Adding a section to `DigSection`
@@ -117,20 +148,16 @@ struct RootView: View {
 
 /// Mole changed its contract several times between releases dig was built
 /// against. On an unverified release dig keeps working but says so.
-private struct UntestedVersionBanner: View {
+private struct UntestedVersionNotice: View {
     let version: String
 
     var body: some View {
-        Label {
-            Text("Mole \(version) hasn’t been tested with dig (tested: \(MoleCompatibility.testedSeries.map { $0 + ".x" }.joined(separator: ", "))). Previews still come from Mole, but review carefully before removing anything.")
-        } icon: {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.digAmber)
-        }
-        .font(.callout)
-        .foregroundStyle(Color.digText)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.bar)
+        Notice(
+            kind: .warning,
+            title: "Mole \(version) hasn’t been tested with dig",
+            message: "dig is tested with Mole \(MoleCompatibility.testedSeries.map { $0 + ".x" }.joined(separator: ", ")). Previews still come from Mole, but review carefully before removing anything."
+        )
+        .padding(.horizontal, DigMetrics.pagePadding)
+        .padding(.top, DigMetrics.spacing)
     }
 }

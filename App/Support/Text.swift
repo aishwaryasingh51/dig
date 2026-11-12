@@ -11,3 +11,11 @@ extension String {
         return replacing(pattern, with: "")
     }
 }
+
+extension String {
+    /// A path as Finder would show it: the home folder as `~`. For display
+    /// only; tooltips, copies and anything handed to Mole keep the full path.
+    var abbreviatingHome: String {
+        (self as NSString).abbreviatingWithTildeInPath
+    }
+}

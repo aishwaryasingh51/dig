@@ -183,12 +183,16 @@ struct MoleWhitelistTests {
 
     // MARK: - Presentation
 
-    @Test("category titles read as words", arguments: [
-        ("ide_cache", "IDE cache"),
-        ("compiler_cache", "Compiler cache"),
-        ("system_cache", "System cache"),
-        ("optimize_task", "Optimize task"),
-        ("ai_ml_cache", "AI/ML cache"),
+    /// Section headers take title-style capitalisation (Apple, Lists and
+    /// tables): Mole's snake_case keys become "Compiler Cache", not
+    /// "Compiler cache", with short connecting words left lowercase.
+    @Test("category titles read as title-case words", arguments: [
+        ("ide_cache", "IDE Cache"),
+        ("compiler_cache", "Compiler Cache"),
+        ("system_cache", "System Cache"),
+        ("optimize_task", "Optimize Task"),
+        ("ai_ml_cache", "AI/ML Cache"),
+        ("tools_for_the_build", "Tools for the Build"),
     ])
     func categoryTitles(raw: String, expected: String) {
         let item = MoleWhitelist.Item(name: "x", pattern: "y", category: raw)

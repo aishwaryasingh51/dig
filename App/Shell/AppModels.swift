@@ -52,39 +52,6 @@ final class AppModels {
         }
     }
 
-    // MARK: - Commands
-
-    /// What ⌘R does in the visible section; nil where it means nothing.
-    var canRescan: Bool {
-        switch selection {
-        case .clean:
-            switch clean.phase {
-            case .cleaning, .scanning: false
-            default: true
-            }
-        case .purge: purge.phase != .removing && purge.phase != .scanning
-        case .installers: installers.phase != .removing && installers.phase != .scanning
-        case .apps, .analyze, .history: true
-        // Re-reads Touch ID, version, update and removal preview.
-        case .mole: !maintenance.isRefreshing
-        case .burrow, .optimize: false
-        }
-    }
-
-    func rescan() {
-        guard canRescan else { return }
-        switch selection {
-        case .clean: Task { await clean.scan() }
-        case .purge: Task { await purge.scan() }
-        case .installers: Task { await installers.scan() }
-        case .apps: Task { await apps.load() }
-        case .analyze: analyze.rescan()
-        case .history: Task { await history.load() }
-        case .mole: Task { await maintenance.refresh() }
-        case .burrow, .optimize: break
-        }
-    }
-
     /// Reclaimable space a section has found, for its sidebar badge.
     func badge(for section: DigSection) -> String? {
         let bytes: Int

@@ -1,57 +1,51 @@
 import SwiftUI
 import DigKit
 
-/// Shared screen for Purge and Installers.
+/// Shared screen for Purge and Installers: a sortable table of what Mole
+/// found, nothing ticked until the person ticks it, removal to the Trash.
 struct SweepView: View {
     @State private var model: SweepModel
     @State private var confirming = false
     @State private var editingFolders = false
+    @State private var selection: Set<ScanCandidate.ID> = []
+    @State private var sortOrder = [KeyPathComparator(\ScanCandidate.bytes, order: .reverse)]
 
     init(model: SweepModel) {
         _model = State(initialValue: model)
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        Group {
             switch model.phase {
             case .idle:
                 Intro(kind: model.kind, locations: model.locations) { Task { await model.scan() } }
             case .scanning:
-                Busy(title: "Looking through your folders…")
+                LoadingState(title: "Scanning", detail: "Mole is looking through your folders. Nothing is removed yet.")
             case .removing:
-                Busy(title: "Moving to the Trash…")
+                LoadingState(title: "Moving to the Trash")
             case .failed(let message):
-                Failure(message: message) { Task { await model.scan() } }
+                FailureState(title: "Scan Didn’t Finish", message: message) { Task { await model.scan() } }
             case .ready, .done:
                 if model.candidates.isEmpty {
-                    Empty(kind: model.kind) { Task { await model.scan() } }
+                    ContentUnavailableView {
+                        Label(model.kind.emptyMessage, systemImage: "checkmark.circle")
+                    } description: {
+                        if model.hiddenEmptyCount > 0 {
+                            Text("\(model.hiddenEmptyCount) empty \(model.hiddenEmptyCount == 1 ? "folder is" : "folders are") hidden. Turn on Include Empty to list them.")
+                        }
+                    } actions: {
+                        Button("Scan Again") { Task { await model.scan() } }
+                    }
                 } else {
-                    list
-                    footer
+                    table
                 }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.digBackground)
         .navigationTitle(model.kind.title)
+        .navigationSubtitle(subtitle)
         .task { await model.loadLocations() }
-        .toolbar {
-            if model.kind == .artifacts {
-                ToolbarItem {
-                    Toggle(isOn: Binding(get: { model.includeEmpty }, set: { model.includeEmpty = $0 })) {
-                        Label("Include empty", systemImage: "circle.dashed")
-                    }
-                    .help("Also list zero-size build folders (mo purge --include-empty)")
-                }
-                ToolbarItem {
-                    Button { editingFolders = true } label: {
-                        Label("Folders", systemImage: "folder.badge.gearshape")
-                    }
-                    .help("Choose which folders Mole searches for projects (mo purge --paths)")
-                    .disabled(model.phase == .scanning || model.phase == .removing)
-                }
-            }
-        }
+        .toolbar { toolbar }
+        .focusedSceneValue(\.sectionActions, actions)
         .sheet(isPresented: $editingFolders) {
             PurgeFoldersSheet(model: model)
         }
@@ -61,14 +55,90 @@ struct SweepView: View {
             isPresented: $confirming,
             titleVisibility: .visible
         ) {
-            Button("Move to Trash", role: .destructive) {
-                model.removeSelected()
-            }
+            Button("Move to Trash", role: .destructive) { model.removeSelected() }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("Mole moves them to the Trash, so you can put them back until you empty it. If the Trash is unavailable, Mole refuses rather than deleting.")
+            Text("You can put them back from the Trash until you empty it. If the Trash isn’t available, Mole refuses rather than deleting.")
         }
     }
+
+    private var subtitle: String {
+        switch model.phase {
+        case .ready, .done:
+            guard !model.candidates.isEmpty else { return "" }
+            var text = "\(model.selectedCandidates.count) of \(model.candidates.count) selected · \(ByteString.format(model.selectedBytes)) of \(ByteString.format(model.totalBytes))"
+            if model.hiddenEmptyCount > 0 { text += " · \(model.hiddenEmptyCount) empty hidden" }
+            return text
+        default:
+            return ""
+        }
+    }
+
+    private var isBusy: Bool { model.phase == .scanning || model.phase == .removing }
+
+    // MARK: - Toolbar
+
+    /// The toolbar's commands, for the Actions menu.
+    private var actions: [SectionAction] {
+        var list = [
+            SectionAction(title: "Move to Trash…", kind: .remove, isEnabled: model.canRemove) { confirming = true },
+            SectionAction(title: "Scan Again", kind: .refresh, isEnabled: !isBusy) { Task { await model.scan() } },
+            SectionAction(title: "Select All Items", isEnabled: !model.candidates.isEmpty && !isBusy) { model.selectAll() },
+            SectionAction(title: "Deselect All Items", isEnabled: !model.selected.isEmpty && !isBusy) { model.selectNone() },
+        ]
+        if model.kind == .artifacts {
+            list.append(SectionAction(title: "Search Folders…", isEnabled: !isBusy) { editingFolders = true })
+        }
+        return list
+    }
+
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItemGroup {
+            Button { Task { await model.scan() } } label: {
+                Label("Scan Again", systemImage: "arrow.clockwise")
+            }
+            .help("Ask Mole to look again (⌘R)")
+            .disabled(isBusy)
+
+            Menu {
+                Button("Select All") { model.selectAll() }
+                    .disabled(model.candidates.isEmpty)
+                Button("Deselect All") { model.selectNone() }
+                    .disabled(model.selected.isEmpty)
+            } label: {
+                Label("Selection", systemImage: "checklist")
+            }
+            .help("Tick or untick everything")
+            .disabled(model.candidates.isEmpty || isBusy)
+        }
+
+        if model.kind == .artifacts {
+            ToolbarItemGroup {
+                Toggle(isOn: Binding(get: { model.includeEmpty }, set: { model.includeEmpty = $0 })) {
+                    Label("Include Empty", systemImage: "circle.dashed")
+                }
+                .help("Also list zero-size build folders")
+
+                Button { editingFolders = true } label: {
+                    Label("Search Folders…", systemImage: "folder.badge.gearshape")
+                }
+                .help("Choose which folders Mole searches for projects")
+                .disabled(isBusy)
+            }
+        }
+
+        ToolbarSpacer(.fixed)
+
+        ToolbarItem(placement: .primaryAction) {
+            Button("Move to Trash…") { confirming = true }
+                .buttonStyle(.borderedProminent)
+                .disabled(!model.canRemove)
+                .help("Move the ticked items to the Trash")
+        }
+    }
+
+    // MARK: - Done
 
     private var doneAlert: Binding<Bool> {
         Binding(
@@ -81,135 +151,100 @@ struct SweepView: View {
         guard case .done(let trashed, let bytes, let failed) = model.phase else {
             return Alert(title: Text(""))
         }
-        let recovered = "Moved \(trashed) \(trashed == 1 ? "item" : "items") to the Trash, freeing \(ByteString.format(bytes))."
+        let moved = "Moved \(trashed) \(trashed == 1 ? "item" : "items") to the Trash, freeing \(ByteString.format(bytes))."
         return Alert(
-            title: Text(failed == 0 ? "Done" : "Partly done"),
+            title: Text(failed == 0 ? "Moved to the Trash" : "Some Items Weren’t Moved"),
             message: Text(
                 failed == 0
-                    ? "\(recovered)\n\nStill recoverable from the Trash until you empty it."
-                    : "\(recovered)\n\n\(failed) could not be moved and are still selected."
+                    ? "\(moved) You can put them back until you empty the Trash."
+                    : "\(moved) \(failed) couldn’t be moved and are still selected."
             ),
             dismissButton: .default(Text("OK")) { model.acknowledge() }
         )
     }
 
-    private var list: some View {
-        ScrollView {
-            LazyVStack(spacing: 8) {
-                ForEach(model.candidates) { candidate in
-                    SweepRow(
-                        candidate: candidate,
-                        isSelected: model.isSelected(candidate),
-                        toggle: { model.toggle(candidate) }
-                    )
-                }
-            }
-            .padding(16)
-        }
+    // MARK: - Table
+
+    private var sorted: [ScanCandidate] {
+        model.candidates.sorted(using: sortOrder)
     }
 
-    private var footer: some View {
-        HStack(spacing: 12) {
-            Button("Select all") { model.selectAll() }
-                .buttonStyle(.glass)
-                .disabled(model.candidates.isEmpty)
-            Button("None") { model.selectNone() }
-                .buttonStyle(.glass)
-                .disabled(model.selected.isEmpty)
-
-            Spacer(minLength: 8)
-
-            VStack(alignment: .trailing, spacing: 1) {
-                Text("\(model.selectedCandidates.count) of \(model.candidates.count) selected"
-                     + (model.hiddenEmptyCount > 0 ? " · \(model.hiddenEmptyCount) empty hidden" : ""))
-                    .font(.callout)
-                    .foregroundStyle(Color.digText)
-                Text("\(ByteString.format(model.selectedBytes)) of \(ByteString.format(model.totalBytes))")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(Color.digTextSecondary)
-            }
-
-            Button("Rescan") { Task { await model.scan() } }
-                .buttonStyle(.glass)
-
-            Button {
-                confirming = true
-            } label: {
-                Label("Move to Trash…", systemImage: "trash")
-            }
-            .buttonStyle(.glassProminent)
-            .tint(.digClay)
-            .disabled(!model.canRemove)
-        }
-        .padding(14)
-        .background(.bar)
-    }
-}
-
-private struct SweepRow: View {
-    let candidate: ScanCandidate
-    let isSelected: Bool
-    let toggle: () -> Void
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Toggle(isOn: Binding(get: { isSelected }, set: { _ in toggle() })) { EmptyView() }
-                .toggleStyle(.checkbox)
-                .labelsHidden()
-
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
+    private var table: some View {
+        Table(sorted, selection: $selection, sortOrder: $sortOrder) {
+            TableColumn("Name", value: \.name) { candidate in
+                Toggle(isOn: Binding(get: { model.isSelected(candidate) }, set: { _ in model.toggle(candidate) })) {
                     Text(candidate.name)
-                        .font(.callout.weight(.medium))
-                        .foregroundStyle(Color.digText)
-                    Text(candidate.kind)
-                        .font(.caption2)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(Color.digCopper.opacity(0.25), in: .capsule)
-                        .foregroundStyle(Color.digCopper)
+                        .lineLimit(1)
                 }
-                Text(candidate.path)
-                    .font(.caption)
-                    .foregroundStyle(Color.digTextSecondary)
+                .toggleStyle(.checkbox)
+                .accessibilityLabel(candidate.name)
+                .accessibilityValue(model.isSelected(candidate) ? "selected" : "not selected")
+            }
+            .width(min: 140, ideal: 200)
+            // The project a build folder belongs to, or the folder an
+            // installer sits in — more telling than a kind every row shares.
+            TableColumn(model.kind == .artifacts ? "Project" : "Folder", value: \.container) { candidate in
+                Text(candidate.container)
+                    .lineLimit(1)
+                    .foregroundStyle(.secondary)
+            }
+            .width(min: 90, ideal: 150, max: 240)
+            TableColumn("Modified", value: \.modified) { candidate in
+                Text(candidate.modified, format: .relative(presentation: .named, unitsStyle: .abbreviated))
+                    .foregroundStyle(.secondary)
+            }
+            .width(min: 80, ideal: 110, max: 140)
+            TableColumn("Size", value: \.bytes) { candidate in
+                Text(ByteString.format(candidate.bytes))
+                    .monospacedDigit()
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .width(min: 70, ideal: 84, max: 110)
+            // Last and flexible, as in Finder: it takes the spare width and
+            // truncates in the middle, so Size never scrolls out of view.
+            TableColumn("Location", value: \.path) { candidate in
+                Text(candidate.path.abbreviatingHome)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .foregroundStyle(.secondary)
                     .help(candidate.path)
             }
-
-            Spacer(minLength: 8)
-
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(ByteString.format(candidate.bytes))
-                    .font(.callout.monospacedDigit())
-                    .foregroundStyle(Color.digText)
-                Text("\(candidate.ageInDays)d old")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(Color.digTextSecondary)
-            }
-
-            Button {
-                NSWorkspace.shared.activateFileViewerSelecting([candidate.url])
-            } label: {
-                Image(systemName: "folder")
-            }
-            .buttonStyle(.glass)
-            .help("Show in Finder")
+            .width(min: 120)
         }
-        .padding(12)
-        .digInteractiveCard(cornerRadius: 12)
-        .contentShape(.rect)
-        .onTapGesture(perform: toggle)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(candidate.name), \(candidate.kind), in \(candidate.container)")
-        .accessibilityValue(
-            "\(ByteString.format(candidate.bytes)), \(candidate.ageInDays) days old, \(isSelected ? "selected" : "not selected")"
-        )
-        .accessibilityAddTraits(.isButton)
+        .contextMenu(forSelectionType: ScanCandidate.ID.self) { ids in
+            let chosen = model.candidates.filter { ids.contains($0.id) }
+            if !chosen.isEmpty {
+                Button(chosen.allSatisfy(model.isSelected) ? "Deselect" : "Select") { toggle(chosen) }
+                Divider()
+                Button("Show in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting(chosen.map(\.url))
+                }
+                Button(chosen.count == 1 ? "Copy Path" : "Copy Paths") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(chosen.map(\.path).joined(separator: "\n"), forType: .string)
+                }
+            }
+        } primaryAction: { ids in
+            NSWorkspace.shared.activateFileViewerSelecting(model.candidates.filter { ids.contains($0.id) }.map(\.url))
+        }
+        .onKeyPress(.space) {
+            let chosen = model.candidates.filter { selection.contains($0.id) }
+            guard !chosen.isEmpty else { return .ignored }
+            toggle(chosen)
+            return .handled
+        }
+    }
+
+    /// Ticks them all if any is unticked, otherwise unticks them all.
+    private func toggle(_ candidates: [ScanCandidate]) {
+        let tick = !candidates.allSatisfy(model.isSelected)
+        for candidate in candidates where model.isSelected(candidate) != tick {
+            model.toggle(candidate)
+        }
     }
 }
 
-// MARK: - States
+// MARK: - Intro
 
 private struct Intro: View {
     let kind: SweepModel.Kind
@@ -217,100 +252,25 @@ private struct Intro: View {
     let scan: () -> Void
 
     var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: kind == .artifacts ? "shippingbox" : "arrow.down.app")
-                .font(.system(size: 44))
-                .foregroundStyle(Color.digNose)
-            Text(kind == .artifacts ? "Clear out old build artifacts" : "Clear out leftover installers")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(Color.digText)
-            Text(kind.explanation)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(Color.digTextSecondary)
+        ContentUnavailableView {
+            Label(kind == .artifacts ? "Clear Out Build Artifacts" : "Clear Out Old Installers",
+                  systemImage: kind == .artifacts ? "shippingbox" : "arrow.down.app")
+        } description: {
+            Text(kind.explanation + " Nothing is ticked until you choose it, and everything goes to the Trash.")
             if !locations.isEmpty {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(kind == .artifacts ? "Mole looks in your project folders:" : "Mole looks in:")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Color.digTextSecondary)
-                    ForEach(locations, id: \.self) { location in
-                        Text(location)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(Color.digTextSecondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                }
-                .padding(12)
-                .frame(maxWidth: 460, alignment: .leading)
-                .digCard(cornerRadius: 10)
+                Text((kind == .artifacts ? "Mole searches your project folders: " : "Mole looks in: ")
+                     + locations.joined(separator: ", "))
+                    .font(.callout)
             }
-            Text("Nothing is selected until you pick it, and everything goes to the Trash.")
-                .font(.caption)
-                .foregroundStyle(Color.digMoss)
+        } actions: {
             Button("Scan", action: scan)
-                .buttonStyle(.glassProminent)
-                .tint(.digClay)
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(24)
     }
 }
 
-private struct Empty: View {
-    let kind: SweepModel.Kind
-    let rescan: () -> Void
-
-    var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "checkmark.circle")
-                .font(.system(size: 42))
-                .foregroundStyle(Color.digMoss)
-            Text(kind.emptyMessage)
-                .font(.headline)
-                .foregroundStyle(Color.digText)
-            Button("Scan again", action: rescan)
-                .buttonStyle(.glass)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-private struct Busy: View {
-    let title: String
-
-    var body: some View {
-        VStack(spacing: 12) {
-            ProgressView().controlSize(.large)
-            Text(title).foregroundStyle(Color.digTextSecondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-private struct Failure: View {
-    let message: String
-    let retry: () -> Void
-
-    var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "exclamationmark.triangle")
-                .font(.system(size: 40))
-                .foregroundStyle(Color.digAmber)
-            Text("That scan did not finish")
-                .font(.headline)
-                .foregroundStyle(Color.digText)
-            Text(message)
-                .font(.callout)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(Color.digTextSecondary)
-                .frame(maxWidth: 460)
-            Button("Try again", action: retry)
-                .buttonStyle(.glass)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(24)
-    }
-}
+// MARK: - Search folders
 
 /// `mo purge --paths`: the folders Mole searches for projects. Saved through
 /// Mole's own `write_purge_config`, so the file stays one Mole's editor reads.
@@ -318,71 +278,71 @@ private struct PurgeFoldersSheet: View {
     let model: SweepModel
     @Environment(\.dismiss) private var dismiss
     @State private var folders: [String] = []
+    @State private var selected: String?
     @State private var loaded = false
     @State private var saving = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Folders Purge searches")
-                .font(.headline)
-                .foregroundStyle(Color.digText)
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Purge Search Folders")
+                .font(.title3.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
-            Text("Mole looks inside these for projects and their build folders. With none chosen, Mole uses its own defaults.")
-                .font(.callout)
-                .foregroundStyle(Color.digTextSecondary)
+            Text("Mole looks inside these folders for projects and their build folders. With none chosen, Mole uses its own defaults.")
+                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             if let error = model.folderError {
-                Text(error).font(.callout).foregroundStyle(Color.digRust)
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red)
             }
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 4) {
+            VStack(spacing: 0) {
+                List(selection: $selected) {
                     if folders.isEmpty {
-                        Text("Using Mole’s defaults:")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(Color.digTextSecondary)
-                        ForEach(model.folderConfig?.defaults ?? [], id: \.self) { folder in
-                            Text(folder)
-                                .font(.callout.monospaced())
-                                .foregroundStyle(Color.digTextSecondary)
+                        Section("Mole’s Defaults") {
+                            ForEach(model.folderConfig?.defaults ?? [], id: \.self) { folder in
+                                Text(folder)
+                                    .foregroundStyle(.secondary)
+                                    .selectionDisabled()
+                            }
                         }
                     } else {
                         ForEach(folders, id: \.self) { folder in
-                            HStack {
-                                Text(folder)
-                                    .font(.callout.monospaced())
-                                    .foregroundStyle(Color.digText)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                                Spacer()
-                                Button {
-                                    folders.removeAll { $0 == folder }
-                                } label: {
-                                    Image(systemName: "minus.circle")
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("Remove \(folder)")
-                            }
-                            .padding(.vertical, 3)
+                            Label(folder, systemImage: "folder")
+                                .lineLimit(1)
+                                .truncationMode(.middle)
                         }
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(10)
+                .listStyle(.bordered)
+                .alternatingRowBackgrounds()
+                // Apple's square buttons: directly beneath the list they edit.
+                HStack(spacing: 0) {
+                    Button { addFolders() } label: {
+                        Image(systemName: "plus").frame(width: 24, height: 20)
+                    }
+                    .accessibilityLabel("Add Folder")
+                    Divider().frame(height: 16)
+                    Button {
+                        if let selected { folders.removeAll { $0 == selected } }
+                        selected = nil
+                    } label: {
+                        Image(systemName: "minus").frame(width: 24, height: 20)
+                    }
+                    .accessibilityLabel("Remove Folder")
+                    .disabled(selected == nil || folders.isEmpty)
+                    Spacer()
+                }
+                .buttonStyle(.borderless)
+                .padding(.vertical, 2)
             }
-            .frame(height: 220)
-            .digCard(cornerRadius: 10)
+            .frame(height: 240)
 
             HStack {
-                Button("Add Folder…") { addFolder() }
-                    .buttonStyle(.glass)
-                Button("Use Mole’s Defaults") { folders = [] }
-                    .buttonStyle(.glass)
+                Button("Use Mole’s Defaults") { folders = []; selected = nil }
                     .disabled(folders.isEmpty)
                 Spacer()
                 Button("Cancel") { dismiss() }
-                    .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
                 Button("Save") {
                     saving = true
@@ -391,15 +351,13 @@ private struct PurgeFoldersSheet: View {
                         saving = false
                     }
                 }
-                .buttonStyle(.glassProminent)
-                .tint(.digClay)
+                .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(!loaded || saving || folders == (model.folderConfig?.folders ?? []))
             }
         }
         .padding(20)
-        .frame(width: 560)
-        .background(Color.digBackground)
+        .frame(width: 520)
         .task {
             await model.loadFolders()
             folders = model.folderConfig?.folders ?? []
@@ -407,7 +365,7 @@ private struct PurgeFoldersSheet: View {
         }
     }
 
-    private func addFolder() {
+    private func addFolders() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false

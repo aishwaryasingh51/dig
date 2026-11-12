@@ -66,89 +66,74 @@ struct MenuBarLabel: View {
     }
 }
 
-/// The popover behind the menu bar item.
+/// The panel behind the menu bar item.
 struct MenuBarPanel: View {
     let status: SystemStatus?
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             if let status {
                 HStack(spacing: 12) {
-                    HealthRing(score: status.healthScore, caption: status.healthScoreMsg)
-                        .scaleEffect(0.62)
-                        .frame(width: 84, height: 84)
-
-                    VStack(alignment: .leading, spacing: 3) {
+                    HealthGauge(score: status.healthScore)
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(status.hardware.model)
                             .font(.headline)
-                            .foregroundStyle(Color.digText)
-                        Text("up \(status.uptime)")
-                            .font(.caption)
-                            .foregroundStyle(Color.digTextSecondary)
+                        Text("Health \(status.healthScore)\(status.healthScoreMsg.isEmpty ? "" : " · \(status.healthScoreMsg)")")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
                     }
-                    Spacer(minLength: 0)
                 }
+                .accessibilityElement(children: .combine)
 
-                Divider().overlay(Color.digFur)
+                Divider()
 
-                readout(
-                    "Processor", systemImage: "cpu",
-                    value: "\(status.cpu.usage.formatted(.number.precision(.fractionLength(1))))%",
-                    tint: .digLoad(status.cpu.usage / 100)
-                )
-                readout(
-                    "Memory", systemImage: "memorychip",
-                    value: ByteString.format(status.memory.used),
-                    tint: .digLoad(status.memory.usedPercent / 100)
-                )
-                if let disk = status.primaryDisk {
-                    readout(
-                        "Free space", systemImage: "internaldrive",
-                        value: ByteString.format(disk.free),
-                        tint: .digLoad(disk.usedPercent / 100)
-                    )
+                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+                    readout("Processor", systemImage: "cpu",
+                            value: "\(status.cpu.usage.formatted(.number.precision(.fractionLength(1))))%")
+                    readout("Memory", systemImage: "memorychip",
+                            value: ByteString.format(status.memory.used))
+                    if let disk = status.primaryDisk {
+                        readout("Free Space", systemImage: "internaldrive",
+                                value: ByteString.format(disk.free))
+                    }
+                    readout("Up", systemImage: "clock", value: status.uptime)
                 }
             } else {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Starting…").foregroundStyle(Color.digTextSecondary)
+                    Text("Reading this Mac…").foregroundStyle(.secondary)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            Divider().overlay(Color.digFur)
+            Divider()
 
             HStack {
+                Button("Quit dig") { NSApplication.shared.terminate(nil) }
+                    .keyboardShortcut("q")
+                Spacer()
                 Button("Open dig") {
                     openWindow(id: DigApp.mainWindowID)
                     NSApp.activate()
                 }
-                    .buttonStyle(.glass)
-                    .keyboardShortcut(.defaultAction)
-                Spacer()
-                Button("Quit") { NSApplication.shared.terminate(nil) }
-                    .buttonStyle(.glass)
-                    .keyboardShortcut("q")
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(16)
-        .frame(width: 290)
-        .background(Color.digBackground)
+        .padding(14)
+        .frame(width: 280)
     }
 
-    private func readout(
-        _ title: String, systemImage: String, value: String, tint: Color
-    ) -> some View {
-        HStack {
+    private func readout(_ title: String, systemImage: String, value: String) -> some View {
+        GridRow {
             Label(title, systemImage: systemImage)
-                .foregroundStyle(Color.digTextSecondary)
-                .font(.callout)
-            Spacer()
+                .foregroundStyle(.secondary)
             Text(value)
-                .font(.callout.monospacedDigit())
-                .foregroundStyle(tint)
+                .monospacedDigit()
+                .gridColumnAlignment(.trailing)
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
+        .font(.callout)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue(value)

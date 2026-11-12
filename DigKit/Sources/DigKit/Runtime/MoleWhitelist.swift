@@ -28,8 +28,8 @@ public struct MoleWhitelist: Sendable {
 
         public var title: String {
             switch self {
-            case .clean: "Protected paths"
-            case .optimize: "Skipped maintenance"
+            case .clean: "Protected Paths"
+            case .optimize: "Skipped Steps"
             }
         }
 
@@ -58,7 +58,14 @@ public struct MoleWhitelist: Sendable {
             guard !words.isEmpty else { return category }
 
             let acronyms: Set<String> = ["ide", "ai", "ml"]
-            let rendered = words.map { acronyms.contains($0) ? $0.uppercased() : $0 }
+            // Title-style capitalisation, as Apple asks of section headers:
+            // every word capitalised except short connecting words mid-title.
+            let minor: Set<String> = ["a", "an", "and", "as", "at", "by", "for", "in", "of", "on", "or", "the", "to"]
+            let rendered = words.enumerated().map { index, word in
+                if acronyms.contains(word) { return word.uppercased() }
+                if index > 0, minor.contains(word) { return word }
+                return word.prefix(1).uppercased() + word.dropFirst()
+            }
 
             // Adjacent acronyms read better slashed: ai_ml_cache -> "AI/ML cache".
             var parts: [String] = []

@@ -30,8 +30,8 @@ final class SweepModel {
 
         var emptyMessage: String {
             switch self {
-            case .artifacts: "No old build artifacts lying around."
-            case .installers: "No leftover installers."
+            case .artifacts: "No Build Artifacts Found"
+            case .installers: "No Leftover Installers"
             }
         }
 

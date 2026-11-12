@@ -40,6 +40,13 @@ enum SnapshotRunner {
                 let suffix = index == 0 ? "" : "-w\(index)"
                 try? rep.representation(using: .png, properties: [:])?
                     .write(to: directory.appending(path: "\(name)\(suffix).png"))
+                // The window server's composite of this window: glass, toolbar
+                // and controls included. An app may capture its own windows
+                // without Screen Recording permission.
+                if let image = WindowCapture.image(of: window) {
+                    try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?
+                        .write(to: directory.appending(path: "\(name)\(suffix)-window.png"))
+                }
                 // What Core Animation has composited. `cacheDisplay` above
                 // misses SwiftUI's layer-rendered content on macOS 26+ (it
                 // captures AppKit chrome only), so this is the useful image.
@@ -101,9 +108,41 @@ enum SnapshotRunner {
             await models.history.load()
             await shoot("history-ready-light")
         }
+        // The Settings window, both panes.
+        NSApp.appearance = NSAppearance(named: .aqua)
+        // SwiftUI ignores the old showSettingsWindow: selector; the app
+        // menu's own item is the reliable way in.
+        if let appMenu = NSApp.mainMenu?.items.first?.submenu,
+           let index = appMenu.items.firstIndex(where: { $0.title.hasPrefix("Settings") }) {
+            appMenu.performActionForItem(at: index)
+        }
+        UserDefaults.standard.set("general", forKey: "settingsPane")
+        await shoot("settings-general-light")
+        UserDefaults.standard.set("alerts", forKey: "settingsPane")
+        await shoot("settings-alerts-light")
+        UserDefaults.standard.set("general", forKey: "settingsPane")
+
         NSApp.appearance = nil
         FileHandle.standardError.write(Data("snapshots written to \(directory.path(percentEncoded: false))\n".utf8))
         NSApp.terminate(nil)
+    }
+}
+
+/// `CGWindowListCreateImage` is marked unavailable to Swift on the macOS 15+
+/// SDK in favour of ScreenCaptureKit, which needs Screen Recording permission
+/// even for an app's own windows. The C symbol still ships, so this debug-only
+/// path looks it up at run time.
+enum WindowCapture {
+    private typealias Create = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+    private static let create: Create? = {
+        guard let handle = dlopen(nil, RTLD_NOW), let symbol = dlsym(handle, "CGWindowListCreateImage") else { return nil }
+        return unsafeBitCast(symbol, to: Create.self)
+    }()
+
+    static func image(of window: NSWindow) -> CGImage? {
+        guard let id = UInt32(exactly: window.windowNumber), id > 0 else { return nil }
+        // .optionIncludingWindow = 1 << 3; .boundsIgnoreFraming = 1 << 0, .bestResolution = 1 << 3.
+        return create?(.null, 1 << 3, id, (1 << 0) | (1 << 3))?.takeRetainedValue()
     }
 }
 #endif

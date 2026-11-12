@@ -1,72 +1,49 @@
 import SwiftUI
 import AppKit
 
-/// dig's colour system: a mole's-eye view of earth.
+/// dig's colour, after the move to system colours.
 ///
-/// Light mode reads as freshly turned soil seen from above — warm sand, dark
-/// umber text. Dark mode is the tunnel: near-black earth lit by a lamp. Every
-/// colour is defined for both, so Liquid Glass tints track the appearance
-/// automatically.
+/// Text, fills, separators and status all use the system's semantic colours,
+/// so vibrancy, Increase Contrast, Dark Mode and the macOS 27 Liquid Glass
+/// transparency setting apply without dig doing anything. The brand lives in
+/// one place: the app's accent colour (clay), defined in the asset catalog so
+/// the sidebar, prominent buttons and checkboxes pick it up — and so a person
+/// who sets a system accent colour sees theirs instead, as Apple asks.
 ///
-/// Colours are declared in code rather than an asset catalog so the values, and
-/// the reasoning about contrast below, live in one reviewable place.
+/// The only fixed hues left are for data, where colour *is* the content: the
+/// disk map's directory/file ramps.
 extension Color {
 
-    // MARK: - Ground
+    // MARK: - Data
 
-    /// Window base. The deepest ground.
-    static let digBackground = Color(dynamic: (light: 0xFAF4EC, dark: 0x17110D))
-    /// Raised surfaces: cards, sidebars, popovers.
-    static let digSurface = Color(dynamic: (light: 0xFFFBF6, dark: 0x2B1F17))
-    /// Hairlines and inactive chrome. Mole-fur slate.
-    static let digFur = Color(dynamic: (light: 0xD9CDBF, dark: 0x3E3A36))
-
-    // MARK: - Ink
-
-    static let digText = Color(dynamic: (light: 0x2B1F17, dark: 0xF2E9DE))
-    static let digTextSecondary = Color(dynamic: (light: 0x6B5A4A, dark: 0xB3A594))
-
-    // MARK: - Accents
-
-    /// Primary accent — terracotta. Selection, primary actions, active nav.
-    /// Darkened in light mode so it holds contrast against sand.
+    /// Directories in the disk map. The accent's own hue, so the map reads as
+    /// part of the app; fixed so a person's system accent can't make it clash
+    /// with the file ramp.
     static let digClay = Color(dynamic: (light: 0x9E4F2D, dark: 0xB5623C))
-    /// Lamplight. Progress and the "digging" state.
-    static let digAmber = Color(dynamic: (light: 0xB87A1E, dark: 0xE8A33D))
-    /// Tool metal, secondary accent.
+    /// Files in the disk map.
     static let digCopper = Color(dynamic: (light: 0x7D5236, dark: 0x9C6644))
-    /// Healthy, safe, space reclaimed.
-    static let digMoss = Color(dynamic: (light: 0x4F7042, dark: 0x6B8F5E))
-    /// Destructive. A burnt red — never pure red.
-    static let digRust = Color(dynamic: (light: 0x8C3721, dark: 0xA4442E))
-    /// The mole's nose. Rare, playful — empty states and the mascot only.
-    static let digNose = Color(dynamic: (light: 0xC07E77, dark: 0xD89A94))
+    /// Labels drawn on top of the disk map's saturated fills, in both
+    /// appearances — dark ink on clay would fail contrast.
+    static let digBone = Color(nsColor: NSColor(hex: 0xF7F2EB))
 
-    /// Warm off-white for text and strokes drawn *on top of* a saturated fill —
-    /// treemap labels, chart annotations.
-    ///
-    /// Deliberately not appearance-aware: the surface underneath is clay or
-    /// copper in both light and dark, so flipping this to dark ink in light mode
-    /// would put dark text on a dark-enough fill and fail contrast.
-    static let digBone = Color(nsColor: NSColor(hex: 0xF2E9DE))
+    // MARK: - Status
 
-    // MARK: - Semantic
-
-    /// Maps a 0–100 health score onto the earth palette.
+    /// A 0–100 health score: green, orange, red. System colours, so they adapt
+    /// to Increase Contrast. Always shown beside the number they colour.
     static func digHealth(_ score: Int) -> Color {
         switch score {
-        case 80...: .digMoss
-        case 50..<80: .digAmber
-        default: .digRust
+        case 80...: .green
+        case 50..<80: .orange
+        default: .red
         }
     }
 
-    /// Maps a 0–1 utilisation fraction. Same ramp, inverted sense.
+    /// A 0–1 utilisation fraction. Same ramp, inverted sense.
     static func digLoad(_ fraction: Double) -> Color {
         switch fraction {
-        case ..<0.6: .digMoss
-        case 0.6..<0.85: .digAmber
-        default: .digRust
+        case ..<0.6: .green
+        case 0.6..<0.85: .orange
+        default: .red
         }
     }
 }

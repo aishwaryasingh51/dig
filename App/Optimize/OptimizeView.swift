@@ -23,12 +23,13 @@ final class OptimizeModel {
     struct Line: Identifiable, Sendable {
         let id = UUID()
         let text: String
-        /// `➤` section, `→` step, `◎` needs attention, `✓` already fine.
+        /// `➤` section, `→` step, `◎` needs attention, `✓` already fine,
+        /// `○` unchanged or skipped (Mole 1.71), `✗` failed.
         let marker: Character?
 
         init(_ raw: String) {
             let trimmed = raw.trimmingCharacters(in: .whitespaces)
-            marker = "➤→◎✓✗".contains(trimmed.first ?? " ") ? trimmed.first : nil
+            marker = "➤→◎✓✗○".contains(trimmed.first ?? " ") ? trimmed.first : nil
             text = marker == nil ? trimmed : String(trimmed.dropFirst()).trimmingCharacters(in: .whitespaces)
         }
     }
@@ -76,7 +77,9 @@ final class OptimizeModel {
                 for try await raw in watch.stream {
                     guard !Task.isCancelled else { break }
                     let clean = raw.strippingANSI()
-                    guard !clean.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
+                    let visible = clean.trimmingCharacters(in: .whitespaces)
+                    // Blank lines and Mole's ===== rules are terminal layout.
+                    guard !visible.isEmpty, !visible.allSatisfy({ "=-─━".contains($0) }) else { continue }
                     self?.lines.append(Line(clean))
                 }
                 // stop() already reset state and released the gate; a
@@ -136,153 +139,156 @@ struct OptimizeView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if case .idle = model.phase {
+        Group {
+            switch model.phase {
+            case .idle:
                 intro
-            } else {
+            case .failed(let message) where model.lines.isEmpty:
+                FailureState(title: "Optimize Didn’t Run", message: message) { model.run(dryRun: true) }
+            default:
                 log
-                footer
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.digBackground)
         .navigationTitle("Optimize")
-        .toolbar {
-            ToolbarItem {
-                Button { showingWhitelist = true } label: {
-                    Label("Skipped steps", systemImage: "hand.raised")
-                }
-                .help("Choose maintenance steps Mole should skip")
-            }
-        }
+        .navigationSubtitle(subtitle)
+        .toolbar { toolbar }
+        .focusedSceneValue(\.sectionActions, [
+            model.isRunning
+                ? SectionAction(title: "Stop") { model.stop() }
+                : SectionAction(title: "Optimize", isEnabled: model.canRun(dryRun: false)) { model.run(dryRun: false) },
+            SectionAction(title: "Preview", kind: .refresh, isEnabled: !model.isRunning) { model.run(dryRun: true) },
+            SectionAction(title: "Skipped Steps…") { showingWhitelist = true },
+            SectionAction(title: "Run in Terminal with Administrator Access…") { model.runWithAdminInTerminal() },
+        ])
         .sheet(isPresented: $showingWhitelist) {
             WhitelistView(mode: .optimize, client: client)
         }
     }
 
-    private var intro: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "speedometer")
-                .font(.system(size: 44))
-                .foregroundStyle(Color.digNose)
-            Text("Refresh caches and services")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(Color.digText)
-            Text("Flushes DNS, rebuilds icon and QuickLook caches, repairs file\nassociations and optimises system databases.")
-                .multilineTextAlignment(.center)
-                .foregroundStyle(Color.digTextSecondary)
-            Text("Run here, steps that need administrator access are skipped. To include them, run it in Terminal, where Mole asks for your password.")
-                .font(.caption)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(Color.digAmber)
-                .frame(maxWidth: 440)
-            Button("Run with administrator access in Terminal…") { model.runWithAdminInTerminal() }
-                .buttonStyle(.link)
-                .help("Opens Terminal running “mo optimize”")
-            if let error = model.handoffError {
-                Text(error).font(.caption).foregroundStyle(Color.digRust)
-            }
+    private var subtitle: String {
+        switch model.phase {
+        case .idle: ""
+        case .running(let dryRun): dryRun ? "Previewing…" : "Optimizing…"
+        case .finished(let dryRun): dryRun ? "Preview complete — nothing was changed" : "Finished"
+        case .stopped(let dryRun): dryRun ? "Preview stopped" : "Stopped — steps already run stay applied"
+        case .failed: "Stopped with an error"
+        }
+    }
 
-            HStack(spacing: 10) {
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItem {
+            Button { showingWhitelist = true } label: {
+                Label("Skipped Steps…", systemImage: "hand.raised")
+            }
+            .help("Choose maintenance steps Mole should skip")
+        }
+
+        ToolbarItem {
+            Button { model.runWithAdminInTerminal() } label: {
+                Label("Run in Terminal with Administrator Access…", systemImage: "terminal")
+            }
+            .help("Opens Terminal running “mo optimize”, which asks for your password and includes the system steps")
+        }
+
+        ToolbarSpacer(.fixed)
+
+        if model.isRunning {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Stop") { model.stop() }
+                    .help("Stop partway through")
+            }
+        } else {
+            ToolbarItemGroup(placement: .primaryAction) {
                 Button("Preview") { model.run(dryRun: true) }
-                    .buttonStyle(.glass)
+                    .help("Show what Optimize would do, without changing anything")
                 Button("Optimize") { model.run(dryRun: false) }
-                    .buttonStyle(.glassProminent)
-                    .tint(.digClay)
+                    .buttonStyle(.borderedProminent)
                     .disabled(!model.canRun(dryRun: false))
+                    .help("Run the steps that don’t need administrator access")
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(24)
+    }
+
+    private var intro: some View {
+        ContentUnavailableView {
+            Label("Refresh Caches and Services", systemImage: "wand.and.stars")
+        } description: {
+            Text("Flushes DNS, rebuilds icon and Quick Look caches, repairs file associations and optimizes system databases.")
+            Text("Here, steps that need administrator access are skipped. To include them, run it in Terminal, where Mole asks for your password.")
+                .font(.callout)
+            if let error = model.handoffError {
+                Text(error).font(.callout).foregroundStyle(.red)
+            }
+        } actions: {
+            Button("Preview") { model.run(dryRun: true) }
+            Button("Optimize") { model.run(dryRun: false) }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(!model.canRun(dryRun: false))
+        }
     }
 
     private var log: some View {
         ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 3) {
-                    ForEach(model.lines) { line in
-                        LogRow(line: line).id(line.id)
-                    }
+            List {
+                if case .failed(let message) = model.phase {
+                    Notice(kind: .warning, title: "Optimize stopped with an error", message: message)
+                        .listRowSeparator(.hidden)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
+                ForEach(model.lines) { line in
+                    LogRow(line: line)
+                        .id(line.id)
+                        .listRowSeparator(.hidden)
+                }
             }
+            .listStyle(.inset)
             .onChange(of: model.lines.count) {
                 if let last = model.lines.last { proxy.scrollTo(last.id, anchor: .bottom) }
             }
         }
     }
-
-    private var footer: some View {
-        HStack(spacing: 12) {
-            switch model.phase {
-            case .running(let dryRun):
-                ProgressView().controlSize(.small)
-                Text(dryRun ? "Previewing…" : "Optimizing…")
-                    .foregroundStyle(Color.digTextSecondary)
-            case .finished(let dryRun):
-                Image(systemName: "checkmark.circle").foregroundStyle(Color.digMoss)
-                Text(dryRun ? "Preview complete — nothing was changed" : "Finished")
-                    .foregroundStyle(Color.digText)
-            case .stopped(let dryRun):
-                Image(systemName: "stop.circle").foregroundStyle(Color.digAmber)
-                Text(dryRun ? "Preview stopped" : "Stopped — steps already run stay applied")
-                    .foregroundStyle(Color.digText)
-            case .failed(let message):
-                Image(systemName: "exclamationmark.triangle").foregroundStyle(Color.digAmber)
-                Text(message)
-                    .foregroundStyle(Color.digTextSecondary)
-                    .lineLimit(2)
-            case .idle:
-                EmptyView()
-            }
-
-            Spacer(minLength: 8)
-
-            if model.isRunning {
-                Button("Stop") { model.stop() }
-                    .buttonStyle(.glass)
-            } else {
-                Button("Preview") { model.run(dryRun: true) }
-                    .buttonStyle(.glass)
-                Button("Optimize") { model.run(dryRun: false) }
-                    .buttonStyle(.glassProminent)
-                    .tint(.digClay)
-                    .disabled(!model.canRun(dryRun: false))
-            }
-        }
-        .padding(14)
-        .background(.bar)
-    }
 }
 
+/// One line of Mole's report. `➤` opens a section; `→` is a step; `✓`
+/// already fine; `◎` needs attention; `✗` failed.
 private struct LogRow: View {
     let line: OptimizeModel.Line
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            switch line.marker {
-            case "➤":
-                Image(systemName: "chevron.right.circle.fill").foregroundStyle(Color.digClay)
-            case "✓":
-                Image(systemName: "checkmark").foregroundStyle(Color.digMoss)
-            case "◎":
-                Image(systemName: "info.circle").foregroundStyle(Color.digAmber)
-            case "✗":
-                Image(systemName: "xmark").foregroundStyle(Color.digRust)
-            case "→":
-                Image(systemName: "arrow.right").foregroundStyle(Color.digTextSecondary)
-            default:
-                Image(systemName: "circle.fill").foregroundStyle(.clear).frame(width: 1)
-            }
-
+        if line.marker == "➤" {
             Text(line.text)
-                .font(line.marker == "➤" ? .callout.weight(.semibold) : .callout)
-                .foregroundStyle(line.marker == "➤" ? Color.digText : Color.digTextSecondary)
-                .textSelection(.enabled)
+                .font(.headline)
+                .padding(.top, 6)
+                .accessibilityAddTraits(.isHeader)
+        } else {
+            Label {
+                Text(line.text)
+                    .foregroundStyle(line.marker == nil ? .secondary : .primary)
+                    .textSelection(.enabled)
+            } icon: {
+                icon
+            }
         }
-        .font(.caption)
-        .padding(.leading, line.marker == "➤" ? 0 : 14)
-        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var icon: some View {
+        switch line.marker {
+        case "✓":
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+        case "◎":
+            Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
+        case "✗":
+            Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+        // `Color.secondary`, not `.secondary`: a List tints label icons with
+        // the accent, and the hierarchical style would come out clay.
+        case "→":
+            Image(systemName: "arrow.right.circle").foregroundStyle(Color.secondary)
+        case "○":
+            Image(systemName: "minus.circle").foregroundStyle(Color.secondary)
+        default:
+            Image(systemName: "circle").hidden()
+        }
     }
 }

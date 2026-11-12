@@ -21,6 +21,21 @@ struct HistoryPresentationTests {
         #expect(session("uninstall").displayName == "Uninstall")
     }
 
+    /// `mo uninstall --list`, which dig runs to list apps, is logged as an
+    /// "uninstall" session that touched nothing. Shown as-is it reads like an
+    /// uninstall that completed — fifteen of them after a day's use.
+    @Test("a session that touched nothing is a lookup, not a run")
+    func lookups() {
+        var listing = session("uninstall")
+        #expect(listing.isLookup)
+        listing.operationCount = 1
+        #expect(!listing.isLookup)
+        var removed = session("clean"); removed.items = 3
+        #expect(!removed.isLookup)
+        // A preview is a preview, whatever it found.
+        #expect(!session("clean-dry-run").isLookup)
+    }
+
     @Test("zero bytes reads as a number, not a word")
     func zero() {
         #expect(ByteString.format(0) == "0 kB")

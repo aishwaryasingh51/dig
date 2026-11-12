@@ -54,6 +54,10 @@ public struct HistoryLog: Decodable, Sendable {
         /// and dig runs one for every preview it shows.
         public var isPreview: Bool { command.lowercased().contains("dry-run") }
 
+        /// Logged, but changed nothing: `mo uninstall --list`, which dig runs
+        /// to list apps, records an "uninstall" session with no operations.
+        public var isLookup: Bool { !isPreview && operationCount == 0 && items == 0 }
+
         /// "Clean", "Clean preview" — rather than Mole's raw command token.
         public var displayName: String {
             let base = command.lowercased().replacingOccurrences(of: "-dry-run", with: "")

@@ -1,12 +1,13 @@
 import SwiftUI
 import DigKit
 
-/// The Clean review screen: everything Mole would remove, with a tick beside
-/// each item, and an honest total at the bottom.
+/// The Clean review: everything Mole would remove, as an outline of categories
+/// and items, each with a checkbox. Unticking keeps an item.
 struct CleanView: View {
     let client: MoleClient
     @State private var model: CleanReviewModel
     @State private var expanded: Set<String> = []
+    @State private var selection: Set<CleanRow.ID> = []
     @State private var showingWhitelist = false
     @State private var confirmingClean = false
 
@@ -16,54 +17,44 @@ struct CleanView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        Group {
             switch model.phase {
             case .idle:
-                IdleView(
+                IdleState(
                     scan: { Task { await model.scan(externalVolume: nil) } },
                     scanExternal: { volume in Task { await model.scan(externalVolume: volume) } }
                 )
             case .scanning:
-                BusyView(title: "Looking through the soil…", detail: "Nothing is being removed yet.")
+                LoadingState(title: "Scanning", detail: "Mole is listing what it would remove. Nothing is removed yet.")
             case .reviewing:
-                reviewList
-                footer
+                review
             case .cleaning:
-                CleaningView(log: model.log) {
-                    Task { await model.stop() }
-                }
+                CleaningLog(log: model.log)
             case .stopped:
-                StoppedView { model.reset() }
+                ContentUnavailableView {
+                    Label("Clean Stopped", systemImage: "stop.circle")
+                } description: {
+                    Text("Mole may have removed some items before it stopped — History shows exactly which. Your whitelist is back to how it was.")
+                } actions: {
+                    Button("Done") { model.reset() }
+                }
             case .finished(let result):
-                FinishedView(result: result) { model.reset() }
+                FinishedState(result: result) { model.reset() }
             case .failed(let message):
-                FailureView(message: message) { Task { await model.scan() } }
+                FailureState(title: "Clean Didn’t Finish", message: message, retryTitle: "Scan Again") {
+                    Task { await model.scan() }
+                }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.digBackground)
         .navigationTitle("Clean")
-        .searchable(text: Binding(get: { model.search }, set: { model.search = $0 }), prompt: "Filter paths")
-        .toolbar {
-            ToolbarItem {
-                Button {
-                    let all = Set(model.list?.categories.map(\.id) ?? [])
-                    expanded = expanded == all ? [] : all
-                } label: {
-                    let allOpen = expanded == Set(model.list?.categories.map(\.id) ?? [])
-                    Label(allOpen ? "Collapse all" : "Expand all",
-                          systemImage: allOpen ? "rectangle.compress.vertical" : "rectangle.expand.vertical")
-                }
-                .help("Show or hide every item")
-                .disabled(model.list == nil)
-            }
-            ToolbarItem {
-                Button { showingWhitelist = true } label: {
-                    Label("Protected paths", systemImage: "hand.raised")
-                }
-                .help("Choose caches Mole should never delete")
-            }
-        }
+        .navigationSubtitle(subtitle)
+        .searchable(
+            text: Binding(get: { model.search }, set: { model.search = $0 }),
+            placement: .toolbar,
+            prompt: "Filter Items"
+        )
+        .toolbar { toolbar }
+        .focusedSceneValue(\.sectionActions, actions)
         .sheet(isPresented: $showingWhitelist) {
             WhitelistView(mode: .clean, client: client)
         }
@@ -72,12 +63,107 @@ struct CleanView: View {
             isPresented: $confirmingClean,
             titleVisibility: .visible
         ) {
-            Button("Delete permanently", role: .destructive) {
-                model.clean()
-            }
+            Button("Delete Permanently", role: .destructive) { model.clean() }
             Button("Cancel", role: .cancel) { }
         } message: {
             Text(cleanConfirmationMessage)
+        }
+    }
+
+    private var subtitle: String {
+        switch model.phase {
+        case .reviewing:
+            var parts = ["\(model.selectedCount) \(model.selectedCount == 1 ? "item" : "items") · \(ByteString.format(model.selectedBytes))"]
+            if model.protectedCount > 0 { parts.append("\(model.protectedCount) kept") }
+            if let volume = model.externalVolume { parts.append(volume.lastPathComponent) }
+            return parts.joined(separator: " · ")
+        case .cleaning: return "Cleaning…"
+        default: return ""
+        }
+    }
+
+    // MARK: - Toolbar
+
+    /// The toolbar's commands, for the Actions menu.
+    private var actions: [SectionAction] {
+        let cleaning = model.phase == .cleaning
+        return [
+            SectionAction(title: "Clean…", kind: .remove, isEnabled: model.canClean) { startClean() },
+            cleaning
+                ? SectionAction(title: "Stop Cleaning") { Task { await model.stop() } }
+                : SectionAction(title: "Scan Again", kind: .refresh, isEnabled: model.phase != .scanning) {
+                    Task { await model.scan() }
+                },
+            SectionAction(title: "Protected Paths…", isEnabled: !cleaning) { showingWhitelist = true },
+            SectionAction(title: model.showingKeptOnly ? "Show All Items" : "Show Only Kept Items",
+                          isEnabled: model.phase == .reviewing && model.protectedCount > 0) {
+                model.showingKeptOnly.toggle()
+            },
+        ]
+    }
+
+    private func startClean() {
+        guard model.canClean else { return }
+        if model.isPreviewStale {
+            Task { await model.refreshStalePreview() }
+        } else {
+            confirmingClean = true
+        }
+    }
+
+    /// Three groups, as Apple suggests: how the list is shown, what to do
+    /// with it, then the one primary action.
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItemGroup {
+            Button {
+                let all = Set(model.list?.categories.map(\.id) ?? [])
+                expanded = expanded == all ? [] : all
+            } label: {
+                let allOpen = !expanded.isEmpty && expanded == Set(model.list?.categories.map(\.id) ?? [])
+                Label(allOpen ? "Collapse All" : "Expand All",
+                      systemImage: allOpen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+            }
+            .help("Show or hide every item")
+            .disabled(model.phase != .reviewing)
+
+            Toggle(isOn: Binding(get: { model.showingKeptOnly }, set: { model.showingKeptOnly = $0 })) {
+                Label("Show Only Kept", systemImage: "line.3.horizontal.decrease")
+            }
+            .help("Show only the items Mole will leave alone")
+            .disabled(model.phase != .reviewing || model.protectedCount == 0)
+        }
+
+        ToolbarSpacer(.fixed)
+
+        ToolbarItemGroup {
+            if model.phase == .cleaning {
+                Button { Task { await model.stop() } } label: {
+                    Label("Stop", systemImage: "stop.fill")
+                }
+                .help("Stop Mole partway through")
+            } else {
+                Button { Task { await model.scan() } } label: {
+                    Label("Scan Again", systemImage: "arrow.clockwise")
+                }
+                .help("Ask Mole for a fresh preview (⌘R)")
+                .disabled(model.phase == .scanning)
+            }
+
+            Button { showingWhitelist = true } label: {
+                Label("Protected Paths…", systemImage: "hand.raised")
+            }
+            .help("Choose caches Mole should never delete")
+            .disabled(model.phase == .cleaning)
+        }
+
+        ToolbarSpacer(.fixed)
+
+        ToolbarItem(placement: .primaryAction) {
+            Button("Clean…", action: startClean)
+            .buttonStyle(.borderedProminent)
+            .disabled(!model.canClean)
+            .help("Permanently delete the ticked items")
         }
     }
 
@@ -85,141 +171,181 @@ struct CleanView: View {
     /// the Trash — so the dialog says so in plain words rather than implying
     /// the run can be undone.
     private var cleanConfirmationMessage: String {
-        var lines = ["Mole deletes these outright. They do not go to the Trash and cannot be restored; apps rebuild their caches as they need them."]
+        var lines = ["Mole deletes these outright. They don’t go to the Trash and can’t be restored; apps rebuild their caches as they need them."]
         if model.protectedCount > 0 {
             lines.append("The \(model.protectedCount) you unticked will be kept.")
         }
         if model.unreadableLineCount > 0 {
-            lines.append("\(model.unreadableLineCount) entries dig could not read will be cleaned as Mole normally would.")
+            lines.append("\(model.unreadableLineCount) entries dig couldn’t read will be cleaned as Mole normally would.")
         }
         return lines.joined(separator: "\n\n")
     }
 
     // MARK: - Review
 
-    private var reviewList: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 12) {
-                if let volume = model.externalVolume {
-                    Label("External drive \(volume.lastPathComponent): only Finder and macOS metadata files are listed.",
-                          systemImage: "externaldrive")
-                        .font(.callout)
-                        .foregroundStyle(Color.digText)
-                        .padding(12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .digCard(cornerRadius: 12)
+    private var review: some View {
+        VStack(spacing: 0) {
+            notices
+            if model.isFiltering, model.displayedCategories.isEmpty {
+                if model.showingKeptOnly && model.search.isEmpty {
+                    ContentUnavailableView("Nothing Is Kept", systemImage: "checkmark.circle",
+                                           description: Text("Every item will be cleaned."))
+                } else {
+                    ContentUnavailableView.search(text: model.search)
                 }
-                if let notice = model.notice {
-                    Label(notice, systemImage: "arrow.clockwise")
-                        .font(.callout)
-                        .foregroundStyle(Color.digText)
-                        .padding(12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .digCard(cornerRadius: 12)
-                }
-                if model.unreadableLineCount > 0 {
-                    IncompletePreviewNotice(count: model.unreadableLineCount)
-                }
-
-                if model.isFiltering, model.displayedCategories.isEmpty {
-                    Text(model.showingKeptOnly && model.search.isEmpty
-                         ? "Nothing is kept — every item will be cleaned."
-                         : "No items match “\(model.search)”.")
-                        .foregroundStyle(Color.digTextSecondary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 40)
-                }
-
-                ForEach(model.displayedCategories) { category in
-                    CategorySection(
-                        category: category,
-                        model: model,
-                        // While filtering, matches are the point: show them.
-                        isExpanded: model.isFiltering || expanded.contains(category.id),
-                        toggleExpanded: {
-                            if expanded.contains(category.id) {
-                                expanded.remove(category.id)
-                            } else {
-                                expanded.insert(category.id)
-                            }
-                        }
-                    )
-                }
+            } else {
+                table
             }
-            .padding(20)
         }
     }
 
-    private var footer: some View {
-        HStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(model.selectedCount) items · \(ByteString.format(model.selectedBytes))")
-                    .font(.headline)
-                    .contentTransition(.numericText())
-                    .foregroundStyle(Color.digText)
-                if model.protectedCount > 0 {
-                    Button {
-                        model.showingKeptOnly.toggle()
-                    } label: {
-                        Text(model.showingKeptOnly ? "\(model.protectedCount) kept · show all" : "\(model.protectedCount) kept · review")
-                            .font(.caption)
-                            .foregroundStyle(Color.digMoss)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Show only the items Mole will leave alone")
+    @ViewBuilder
+    private var notices: some View {
+        let hasNotices = model.externalVolume != nil || model.notice != nil || model.unreadableLineCount > 0
+        if hasNotices {
+            VStack(spacing: 8) {
+                if let volume = model.externalVolume {
+                    Notice(kind: .info, title: "External drive \(volume.lastPathComponent)",
+                           message: "Only Finder and macOS metadata files on the drive are listed.")
+                }
+                if let notice = model.notice {
+                    Notice(kind: .info, title: notice)
+                }
+                if model.unreadableLineCount > 0 {
+                    let count = model.unreadableLineCount
+                    Notice(kind: .warning,
+                           title: "\(count) \(count == 1 ? "entry" : "entries") couldn’t be read",
+                           message: "They aren’t listed here, and dig can’t protect them. Cleaning proceeds as it normally would for those items.")
                 }
             }
-
-            Spacer()
-
-            Button("Rescan") { Task { await model.scan() } }
-                .buttonStyle(.glass)
-
-            Button {
-                if model.isPreviewStale {
-                    Task { await model.refreshStalePreview() }
-                } else {
-                    confirmingClean = true
-                }
-            } label: {
-                Label("Clean…", systemImage: "sparkles")
-            }
-            .buttonStyle(.glassProminent)
-            .tint(.digClay)
-            .disabled(!model.canClean)
+            .padding(.horizontal, DigMetrics.pagePadding)
+            .padding(.vertical, DigMetrics.spacing)
         }
-        .padding(16)
-        .background(.bar)
+    }
+
+    private var table: some View {
+        Table(of: CleanRow.self, selection: $selection) {
+            TableColumn("Item") { row in
+                switch row {
+                case .category(let category):
+                    CategoryCell(category: category, model: model)
+                case .candidate(let candidate):
+                    CandidateCell(candidate: candidate, model: model)
+                }
+            }
+            TableColumn("Status") { row in
+                if case .candidate(let candidate) = row {
+                    StatusCell(candidate: candidate, model: model)
+                }
+            }
+            .width(min: 90, ideal: 150, max: 240)
+            TableColumn("Size") { row in
+                Group {
+                    switch row {
+                    case .category(let category):
+                        Text(ByteString.format(category.bytes))
+                    case .candidate(let candidate):
+                        // The CLI's own string, not dig's re-parse of it.
+                        Text(candidate.sizeText ?? "—")
+                    }
+                }
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .width(min: 70, ideal: 84, max: 110)
+            TableColumn("") { row in
+                if case .candidate(let candidate) = row {
+                    ExplanationButton(candidate: candidate)
+                }
+            }
+            .width(24)
+        } rows: {
+            ForEach(model.displayedCategories) { category in
+                DisclosureTableRow(.category(category), isExpanded: Binding(
+                    // While filtering, matches are the point: show them.
+                    get: { model.isFiltering || expanded.contains(category.id) },
+                    set: { open in
+                        if open { expanded.insert(category.id) } else { expanded.remove(category.id) }
+                    }
+                )) {
+                    ForEach(category.candidates) { candidate in
+                        TableRow(CleanRow.candidate(candidate))
+                    }
+                }
+            }
+        }
+        .contextMenu(forSelectionType: CleanRow.ID.self) { ids in
+            rowMenu(for: candidates(in: ids))
+        }
+        .onKeyPress(.space) {
+            let chosen = candidates(in: selection)
+            guard !chosen.isEmpty else { return .ignored }
+            toggle(chosen)
+            return .handled
+        }
+    }
+
+    /// The items a set of row IDs names, expanding categories to their rows.
+    private func candidates(in ids: Set<CleanRow.ID>) -> [CleanCandidate] {
+        model.displayedCategories.flatMap { category in
+            ids.contains(CleanRow.category(category).id)
+                ? category.candidates
+                : category.candidates.filter { ids.contains(CleanRow.candidate($0).id) }
+        }
+    }
+
+    /// Ticks them all if any is unticked, otherwise unticks them all.
+    private func toggle(_ candidates: [CleanCandidate]) {
+        let tick = candidates.contains { !model.isSelected($0) }
+        for candidate in candidates where model.isSelected(candidate) != tick {
+            model.toggle(candidate)
+        }
+    }
+
+    @ViewBuilder
+    private func rowMenu(for candidates: [CleanCandidate]) -> some View {
+        if !candidates.isEmpty {
+            Button("Keep") {
+                for candidate in candidates where model.isSelected(candidate) { model.toggle(candidate) }
+            }
+            .disabled(!candidates.contains { model.isSelected($0) && model.cannotKeepReason($0) == nil })
+            Button("Clean") {
+                for candidate in candidates where !model.isSelected(candidate) && !model.isKeptIndirectly(candidate) {
+                    model.toggle(candidate)
+                }
+            }
+            .disabled(!candidates.contains { !model.isSelected($0) && !model.isKeptIndirectly($0) })
+            Divider()
+            Button("Show in Finder") {
+                NSWorkspace.shared.activateFileViewerSelecting(candidates.map { URL(filePath: $0.path) })
+            }
+            Button(candidates.count == 1 ? "Copy Path" : "Copy Paths") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(candidates.map(\.path).joined(separator: "\n"), forType: .string)
+            }
+        }
     }
 }
 
-// MARK: - Category
+// MARK: - Rows
 
-private struct CategorySection: View {
+/// One row of the outline: a category, or one item inside it.
+enum CleanRow: Identifiable, Hashable {
+    case category(CleanList.Category)
+    case candidate(CleanCandidate)
+
+    var id: String {
+        switch self {
+        case .category(let category): "category:" + category.id
+        case .candidate(let candidate): candidate.path
+        }
+    }
+}
+
+private struct CategoryCell: View {
     let category: CleanList.Category
     let model: CleanReviewModel
-    let isExpanded: Bool
-    let toggleExpanded: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-            if isExpanded {
-                Divider().overlay(Color.digFur).padding(.vertical, 6)
-                ForEach(category.candidates) { candidate in
-                    CandidateRow(
-                        candidate: candidate,
-                        isSelected: model.isSelected(candidate),
-                        keptBy: model.isKeptIndirectly(candidate) ? model.keeper(of: candidate) : nil,
-                        cannotKeep: model.cannotKeepReason(candidate),
-                        toggle: { model.toggle(candidate) }
-                    )
-                }
-            }
-        }
-        .padding(14)
-        .digCard()
-    }
 
     /// One binding per row; setting it toggles only rows not already there,
     /// and rows kept by another row's untick stay as Mole will treat them.
@@ -234,192 +360,143 @@ private struct CategorySection: View {
         }
     }
 
-    private var header: some View {
-        HStack(spacing: 12) {
-            // `sources:` gives a real mixed state — drawn as a dash and read
-            // by VoiceOver as "mixed" — when only some rows will be removed.
-            Toggle(sources: rowBindings, isOn: \.self) { EmptyView() }
-                .toggleStyle(.checkbox)
-                .labelsHidden()
-                .accessibilityLabel("Select all in \(category.name)")
-
-            Button(action: toggleExpanded) {
-                HStack(spacing: 8) {
-                    Image(systemName: "chevron.right")
-                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color.digTextSecondary)
-                    Text(category.name)
-                        .font(.headline)
-                        .foregroundStyle(Color.digText)
-                    Spacer()
-                    Text("\(category.candidates.count) · \(ByteString.format(category.bytes))")
-                        .font(.callout.monospacedDigit())
-                        .foregroundStyle(Color.digTextSecondary)
-                }
-                .contentShape(.rect)
+    var body: some View {
+        // `sources:` gives a real mixed state — drawn as a dash and read by
+        // VoiceOver as "mixed" — when only some rows will be removed.
+        Toggle(sources: rowBindings, isOn: \.self) {
+            HStack(spacing: 6) {
+                Text(category.name)
+                    .fontWeight(.semibold)
+                Text("\(category.candidates.count)")
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
             }
-            .buttonStyle(.plain)
+        }
+        .toggleStyle(.checkbox)
+        .accessibilityLabel("\(category.name), \(category.candidates.count) items")
+    }
+}
+
+private struct CandidateCell: View {
+    let candidate: CleanCandidate
+    let model: CleanReviewModel
+
+    private var isSelected: Bool { model.isSelected(candidate) }
+    private var isLocked: Bool {
+        model.isKeptIndirectly(candidate) || (model.cannotKeepReason(candidate) != nil && isSelected)
+    }
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { isSelected }, set: { _ in model.toggle(candidate) })) {
+            Text(candidate.path.abbreviatingHome)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+                .help(candidate.path)
+        }
+        .toggleStyle(.checkbox)
+        .disabled(isLocked)
+        .accessibilityLabel(candidate.path)
+        .accessibilityValue("\(isSelected ? "will be removed" : "kept"), \(candidate.sizeText ?? "unknown size")")
+    }
+}
+
+/// What Mole will do with an item, when it isn't simply "removed".
+private struct StatusCell: View {
+    let candidate: CleanCandidate
+    let model: CleanReviewModel
+
+    var body: some View {
+        if let keeper = model.isKeptIndirectly(candidate) ? model.keeper(of: candidate) : nil {
+            Label("Kept with \(URL(filePath: keeper).lastPathComponent)", systemImage: "lock")
+                .foregroundStyle(Color.secondary)
+                .help("Kept because \(keeper) is kept — Mole keeps everything inside a kept folder, and every folder containing one.")
+        } else if !model.isSelected(candidate) {
+            Label("Kept", systemImage: "hand.raised.fill")
+                .foregroundStyle(.green)
+        } else if let reason = model.cannotKeepReason(candidate) {
+            Label("Can’t be kept", systemImage: "exclamationmark.circle")
+                .foregroundStyle(.orange)
+                .help(reason)
+        } else if let parent = candidate.coveredBy {
+            Text("Counted in \(URL(filePath: parent).lastPathComponent)")
+                .foregroundStyle(.secondary)
+                .help("Inside \(parent); its size is counted there")
         }
     }
 }
 
-private struct CandidateRow: View {
+/// "What is this?" for one item.
+///
+/// Every line comes from `PathKnowledge`, a reviewed table — never from a
+/// language model. The confidence label is not decoration: a person deciding
+/// what to delete is entitled to know whether dig has checked this specific
+/// path or is reasoning from where it sits.
+private struct ExplanationButton: View {
     let candidate: CleanCandidate
-    let isSelected: Bool
-    /// The other row whose untick keeps this one, if that is why it is kept.
-    let keptBy: String?
-    /// Why Mole would ignore this path in a whitelist, so it cannot be kept.
-    let cannotKeep: String?
-    let toggle: () -> Void
-
-    @State private var showingExplanation = false
-
-    private var isLocked: Bool { keptBy != nil || (cannotKeep != nil && isSelected) }
-
-    private var statusLine: String? {
-        if let keptBy { return "kept with \(URL(filePath: keptBy).lastPathComponent)" }
-        if !isSelected { return "kept" }
-        if cannotKeep != nil { return "can’t be kept" }
-        if let parent = candidate.coveredBy {
-            return "inside \(URL(filePath: parent).lastPathComponent) — size counted there"
-        }
-        return nil
-    }
+    @State private var showing = false
 
     private var explanation: PathExplanation { PathKnowledge.explain(candidate.path) }
 
     var body: some View {
-        HStack(spacing: 12) {
-            Toggle(isOn: Binding(get: { isSelected }, set: { _ in toggle() })) { EmptyView() }
-                .toggleStyle(.checkbox)
-                .labelsHidden()
-                .disabled(isLocked)
-                .help(keptBy.map { "Kept because \($0) is kept — Mole keeps everything inside a kept folder, and every folder containing one." }
-                      ?? cannotKeep
-                      ?? "")
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(candidate.path)
-                    .font(.callout)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .foregroundStyle(isSelected ? Color.digText : Color.digTextSecondary)
-                    .help(candidate.path)
-                if let statusLine {
-                    Text(statusLine)
-                        .font(.caption2)
-                        .foregroundStyle(isSelected ? Color.digTextSecondary : Color.digMoss)
-                }
-            }
-
-            Spacer(minLength: 8)
-
-            // Show the CLI's own string, not a reformatted number — dig's parse
-            // of "103.4MB" is approximate and only used for totals.
-            Text(candidate.sizeText ?? "—")
-                .font(.callout.monospacedDigit())
-                .foregroundStyle(Color.digTextSecondary)
-
-            Button { showingExplanation.toggle() } label: {
-                Image(systemName: explanation.confidence == .unknown
-                      ? "questionmark.circle" : "info.circle")
-                    .foregroundStyle(explanation.confidence == .unknown
-                                     ? Color.digTextSecondary : Color.digClay)
-            }
-            .buttonStyle(.plain)
-            .help("What is this?")
-            .popover(isPresented: $showingExplanation, arrowEdge: .trailing) {
-                ExplanationPopover(candidate: candidate, explanation: explanation)
-            }
+        Button { showing.toggle() } label: {
+            Image(systemName: explanation.confidence == .unknown ? "questionmark.circle" : "info.circle")
         }
-        .padding(.vertical, 3)
-        .contentShape(.rect)
-        .onTapGesture { if !isLocked { toggle() } }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(candidate.path)
-        .accessibilityValue(
-            "\(isSelected ? "will be removed" : "kept")\(statusLine.map { ", \($0)" } ?? ""), \(candidate.sizeText ?? "unknown size"). \(explanation.summary)"
-        )
-        .accessibilityAddTraits(.isButton)
+        .buttonStyle(.borderless)
+        .help("What is this?")
+        .accessibilityLabel("What is \(URL(filePath: candidate.path).lastPathComponent)?")
+        .popover(isPresented: $showing, arrowEdge: .trailing) {
+            ExplanationPopover(candidate: candidate, explanation: explanation)
+        }
     }
 }
 
-/// What a candidate actually is.
-///
-/// Every line here comes from `PathKnowledge`, a reviewed table — never from a
-/// language model. The confidence badge is not decoration: a user deciding what
-/// to delete is entitled to know whether dig has checked this specific path or
-/// is reasoning from where it sits in the filesystem.
 private struct ExplanationPopover: View {
     let candidate: CleanCandidate
     let explanation: PathExplanation
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Text(URL(filePath: candidate.path).lastPathComponent)
-                    .font(.headline)
-                    .foregroundStyle(Color.digText)
-                Spacer(minLength: 8)
-                confidenceBadge
-            }
-
+            Text(URL(filePath: candidate.path).lastPathComponent)
+                .font(.headline)
+            confidence
             Text(explanation.summary)
-                .font(.callout)
-                .foregroundStyle(Color.digText)
                 .fixedSize(horizontal: false, vertical: true)
-
             if let after = explanation.afterEffect {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("After removing it")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Color.digTextSecondary)
+                    Text("After Removing It")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
                     Text(after)
-                        .font(.callout)
-                        .foregroundStyle(Color.digTextSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-
-            Divider().overlay(Color.digFur)
-
+            Divider()
             Text(candidate.path)
                 .font(.caption.monospaced())
-                .foregroundStyle(Color.digTextSecondary)
+                .foregroundStyle(.secondary)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(14)
+        .padding(16)
         .frame(width: 340)
     }
 
-    @ViewBuilder
-    private var confidenceBadge: some View {
-        switch explanation.confidence {
-        case .known:
-            badge("checked", .digMoss)
-        case .inferred:
-            badge("from its location", .digCopper)
-        case .unknown:
-            badge("unrecognised", .digTextSecondary)
+    private var confidence: some View {
+        let (text, symbol, color): (String, String, Color) = switch explanation.confidence {
+        case .known: ("dig has checked this path", "checkmark.seal.fill", .green)
+        case .inferred: ("Described from its location", "location.fill", .orange)
+        case .unknown: ("dig doesn’t recognise this one", "questionmark.circle.fill", .secondary)
         }
-    }
-
-    private func badge(_ text: String, _ tint: Color) -> some View {
-        Text(text)
-            .font(.caption2)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(tint.opacity(0.2), in: .capsule)
-            .foregroundStyle(tint)
-            .accessibilityLabel("Confidence: \(text)")
+        return Label(text, systemImage: symbol)
+            .font(.subheadline)
+            .foregroundStyle(color)
     }
 }
 
 // MARK: - States
 
-private struct IdleView: View {
+private struct IdleState: View {
     let scan: () -> Void
     let scanExternal: (URL) -> Void
 
@@ -435,201 +512,77 @@ private struct IdleView: View {
     }
 
     var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 44))
-                .foregroundStyle(Color.digNose)
-            Text("See what dig would clear out")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(Color.digText)
-            Text("dig runs a dry run first. You review every item, untick anything\nyou want to keep, and nothing is removed until you confirm.\nMole deletes caches permanently — they skip the Trash.")
-                .multilineTextAlignment(.center)
-                .foregroundStyle(Color.digTextSecondary)
+        ContentUnavailableView {
+            Label("Clean Caches and Logs", systemImage: "sparkles")
+        } description: {
+            Text("Mole lists everything it would remove first. You review every item and untick anything you want to keep. Nothing is removed until you confirm, and removed items skip the Trash.")
+        } actions: {
             Button("Scan", action: scan)
-                .buttonStyle(.glassProminent)
-                .tint(.digClay)
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
             if !externalVolumes.isEmpty {
-                Menu("Clean an external drive") {
+                Menu("Clean an External Drive") {
                     ForEach(externalVolumes, id: \.self) { volume in
                         Button(volume.lastPathComponent) { scanExternal(volume) }
                     }
                 }
-                .menuStyle(.button)
                 .fixedSize()
-                .help("mo clean --external: removes only Finder and macOS metadata (.DS_Store, ._ files, .TemporaryItems) from the drive")
+                .help("Removes only Finder and macOS metadata (.DS_Store, ._ files, .TemporaryItems) from the drive")
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
-private struct BusyView: View {
-    let title: String
-    let detail: String
-    var stop: (() -> Void)? = nil
-
-    var body: some View {
-        VStack(spacing: 12) {
-            ProgressView().controlSize(.large)
-            Text(title)
-                .font(.headline)
-                .foregroundStyle(Color.digText)
-            Text(detail)
-                .font(.callout)
-                .foregroundStyle(Color.digTextSecondary)
-            if let stop {
-                Button("Stop", action: stop)
-                    .buttonStyle(.glass)
-                    .padding(.top, 4)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-private struct StoppedView: View {
-    let done: () -> Void
-
-    var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "stop.circle")
-                .font(.system(size: 44))
-                .foregroundStyle(Color.digAmber)
-            Text("Clean stopped")
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(Color.digText)
-            Text("Mole may have removed some items before it stopped — History shows exactly which.\nYour whitelist is back to how it was.")
-                .multilineTextAlignment(.center)
-                .foregroundStyle(Color.digTextSecondary)
-            Button("Done", action: done)
-                .buttonStyle(.glass)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-private struct FinishedView: View {
+private struct FinishedState: View {
     let result: CleanResult
     let done: () -> Void
 
     var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "checkmark.circle")
-                .font(.system(size: 44))
-                .foregroundStyle(Color.digMoss)
-            Text(result.isActual ? "Freed \(result.size)" : "Freed about \(result.size)")
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(Color.digText)
+        ContentUnavailableView {
+            Label(result.isActual ? "Freed \(result.size)" : "Freed About \(result.size)", systemImage: "checkmark.circle")
+        } description: {
             Text(detail)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(Color.digTextSecondary)
+        } actions: {
             Button("Done", action: done)
-                .buttonStyle(.glass)
+                .keyboardShortcut(.defaultAction)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     /// Mole's own counts when its history has them; otherwise the preview's
     /// estimate, labelled as one rather than passed off as the result.
     private var detail: String {
         guard result.isActual, let removed = result.removed else {
-            return "About \(result.items) items, estimated from the preview — Mole did not report totals. History has the details."
+            return "About \(result.items) items, estimated from the preview — Mole didn’t report totals. History has the details."
         }
         var parts = ["\(removed) removed"]
         if let skipped = result.skipped, skipped > 0 { parts.append("\(skipped) skipped") }
         if let failed = result.failed, failed > 0 { parts.append("\(failed) failed") }
-        return parts.joined(separator: " · ") + "\nAs reported by Mole. History has every path."
+        return parts.joined(separator: " · ") + ", as reported by Mole. History lists every path."
     }
 }
 
 /// `mo clean`'s own output while it runs, so a long clean is visibly doing
-/// something — and visibly stoppable.
-private struct CleaningView: View {
+/// something. Stop lives in the toolbar.
+private struct CleaningLog: View {
     let log: [String]
-    let stop: () -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                ProgressView().controlSize(.small)
-                Text("Mole is cleaning the items you kept ticked…")
-                    .font(.headline)
-                    .foregroundStyle(Color.digText)
-                Spacer()
-                Button("Stop", action: stop)
-                    .buttonStyle(.glass)
+        ScrollViewReader { proxy in
+            List {
+                ForEach(Array(log.enumerated()), id: \.offset) { index, line in
+                    Text(line)
+                        .font(.callout.monospaced())
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .id(index)
+                }
             }
-            .padding(16)
-            Divider().overlay(Color.digFur)
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 2) {
-                        ForEach(Array(log.enumerated()), id: \.offset) { index, line in
-                            Text(line)
-                                .font(.system(.caption, design: .monospaced))
-                                .foregroundStyle(Color.digTextSecondary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .id(index)
-                        }
-                    }
-                    .padding(16)
-                    .textSelection(.enabled)
-                }
-                .onChange(of: log.count) {
-                    proxy.scrollTo(log.count - 1, anchor: .bottom)
-                }
+            .listStyle(.inset)
+            .alternatingRowBackgrounds(.disabled)
+            .onChange(of: log.count) {
+                proxy.scrollTo(log.count - 1, anchor: .bottom)
             }
         }
-        .accessibilityElement(children: .contain)
         .accessibilityLabel("Cleaning in progress")
-    }
-}
-
-private struct FailureView: View {
-    let message: String
-    let retry: () -> Void
-
-    var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "exclamationmark.triangle")
-                .font(.system(size: 40))
-                .foregroundStyle(Color.digAmber)
-            Text("That did not go through")
-                .font(.headline)
-                .foregroundStyle(Color.digText)
-            Text(message)
-                .font(.callout)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(Color.digTextSecondary)
-                .frame(maxWidth: 460)
-            Button("Scan again", action: retry)
-                .buttonStyle(.glass)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(24)
-    }
-}
-
-/// Mole can emit an entry dig cannot read — a path containing a newline splits
-/// across two lines. Saying so is better than quietly showing a short list.
-private struct IncompletePreviewNotice: View {
-    let count: Int
-
-    var body: some View {
-        Label {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(count) \(count == 1 ? "entry" : "entries") could not be read")
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(Color.digText)
-                Text("They are not listed here, and dig will not protect them. Cleaning proceeds as it normally would for those items.")
-                    .font(.caption)
-                    .foregroundStyle(Color.digTextSecondary)
-            }
-        } icon: {
-            Image(systemName: "info.circle").foregroundStyle(Color.digAmber)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .digCard(cornerRadius: 12)
     }
 }

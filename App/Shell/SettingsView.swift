@@ -6,11 +6,40 @@ import DigKit
 /// sections that own it.
 struct SettingsView: View {
     let runtime: RuntimeState
+    @AppStorage("settingsPane") private var pane = Pane.general
+
+    enum Pane: String {
+        case general, alerts
+    }
+
+    var body: some View {
+        // Toolbar panes, the standard macOS settings layout; reopens on the
+        // pane last used.
+        TabView(selection: $pane) {
+            // Each pane is sized to its content, so the window fits the pane
+            // instead of scrolling it (Apple: a settings window
+            // "accommodates the size of the current pane").
+            Tab("General", systemImage: "gearshape", value: Pane.general) {
+                GeneralPane(runtime: runtime)
+                    .frame(height: 560)
+            }
+            Tab("Alerts", systemImage: "bell.badge", value: Pane.alerts) {
+                AlertsPane(monitor: runtime.menuBar)
+                    .frame(height: 270)
+            }
+        }
+        .scenePadding()
+        .frame(width: 520)
+    }
+}
+
+private struct GeneralPane: View {
+    let runtime: RuntimeState
     @AppStorage(MoleOptions.debugKey) private var debugLogging = false
 
     var body: some View {
         Form {
-            Section("Mole") {
+            Section {
                 LabeledContent("Command") {
                     Text(runtime.source?.executable.path(percentEncoded: false) ?? "Not found")
                         .font(.callout.monospaced())
@@ -22,48 +51,74 @@ struct SettingsView: View {
                 LabeledContent("Version") {
                     let version = runtime.models?.cliVersion ?? "—"
                     let tested = runtime.models.map { !$0.isUntestedVersion } ?? true
-                    Text(tested ? version : "\(version) — not yet tested with dig")
-                        .foregroundStyle(tested ? Color.digText : Color.digAmber)
+                    if tested {
+                        Text(version)
+                    } else {
+                        Label("\(version), not yet tested with dig", systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                    }
                 }
                 LabeledContent("Tested with") {
                     Text(MoleCompatibility.testedSeries.map { $0 + ".x" }.joined(separator: ", "))
                 }
+            } header: {
+                Text("Mole")
+            } footer: {
+                Text("Update Mole with “brew upgrade mole”, or from the Mole section. dig never runs “mo update”, which would fight Homebrew.")
+            }
+
+            Section {
                 Toggle("Detailed logs during Clean and Optimize", isOn: $debugLogging)
-                    .help("Passes Mole’s --debug, so the live log shows each step in detail")
-                Text("Update Mole with “brew upgrade mole”. dig never runs “mo update”, which would fight Homebrew.")
-                    .font(.caption)
-                    .foregroundStyle(Color.digTextSecondary)
+            } footer: {
+                Text("Passes Mole’s --debug, so the live log shows each step in detail.")
             }
-            Section("High-CPU alerts") {
-                let menuBar = runtime.menuBar
-                Toggle("Alert when a process stays busy", isOn: Binding(
-                    get: { menuBar.alerts.enabled },
-                    set: { menuBar.alerts.enabled = $0 }
-                ))
-                Stepper(value: Binding(get: { menuBar.alerts.threshold }, set: { menuBar.alerts.threshold = $0 }),
-                        in: 25...800, step: 25) {
-                    LabeledContent("Above", value: "\(menuBar.alerts.threshold)% CPU")
-                }
-                .disabled(!menuBar.alerts.enabled)
-                Stepper(value: Binding(get: { menuBar.alerts.windowMinutes }, set: { menuBar.alerts.windowMinutes = $0 }),
-                        in: 1...60) {
-                    LabeledContent("For at least", value: "\(menuBar.alerts.windowMinutes) min")
-                }
-                .disabled(!menuBar.alerts.enabled)
-                Text("Mole watches for these (mo status --proc-cpu-*). 100% is one full core. Burrow shows any it raises.")
-                    .font(.caption)
-                    .foregroundStyle(Color.digTextSecondary)
-            }
+
             Section("This Mac") {
-                LabeledContent("Hardware") { Text(DeviceCapability.current.summary) }
+                LabeledContent("Hardware", value: DeviceCapability.current.summary)
                 LabeledContent("Dashboard refresh") {
-                    Text("every \(DeviceCapability.current.statusInterval.components.seconds)s while open, 5s in the menu bar")
+                    Text("Every \(DeviceCapability.current.statusInterval.components.seconds)s in Burrow, 5s in the menu bar")
                 }
             }
         }
         .formStyle(.grouped)
-        .frame(width: 520)
-        .padding(.vertical, 8)
+    }
+}
+
+private struct AlertsPane: View {
+    let monitor: MenuBarMonitor
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Alert when a process stays busy", isOn: Binding(
+                    get: { monitor.alerts.enabled },
+                    set: { monitor.alerts.enabled = $0 }
+                ))
+                LabeledContent("Above") {
+                    HStack(spacing: 6) {
+                        Text("\(monitor.alerts.threshold)% CPU").monospacedDigit()
+                        Stepper("Above", value: Binding(get: { monitor.alerts.threshold }, set: { monitor.alerts.threshold = $0 }),
+                                in: 25...800, step: 25)
+                            .labelsHidden()
+                    }
+                }
+                .disabled(!monitor.alerts.enabled)
+                LabeledContent("For at least") {
+                    HStack(spacing: 6) {
+                        Text("\(monitor.alerts.windowMinutes) min").monospacedDigit()
+                        Stepper("For at least", value: Binding(get: { monitor.alerts.windowMinutes }, set: { monitor.alerts.windowMinutes = $0 }),
+                                in: 1...60)
+                            .labelsHidden()
+                    }
+                }
+                .disabled(!monitor.alerts.enabled)
+            } header: {
+                Text("High CPU")
+            } footer: {
+                Text("Mole watches for these. 100% is one full core. Burrow shows any it raises.")
+            }
+        }
+        .formStyle(.grouped)
     }
 }
 

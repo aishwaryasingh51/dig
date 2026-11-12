@@ -31,7 +31,8 @@ struct DigApp: App {
                 #endif
             }
         }
-        .windowStyle(.hiddenTitleBar)
+        // A standard title bar with a unified toolbar: each section titles
+        // the window and puts its actions in the toolbar's Liquid Glass.
         .windowToolbarStyle(.unified)
         .commands {
             CommandGroup(replacing: .appInfo) {
@@ -43,11 +44,8 @@ struct DigApp: App {
                         .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
                         .disabled(runtime.models == nil)
                 }
-                Divider()
-                Button("Rescan") { runtime.models?.rescan() }
-                    .keyboardShortcut("r", modifiers: .command)
-                    .disabled(!(runtime.models?.canRescan ?? false))
             }
+            SectionCommands()
         }
 
         Settings {
@@ -114,41 +112,26 @@ final class RuntimeState {
 /// First-run state when no CLI is present.
 private struct MissingCLIView: View {
     let runtime: RuntimeState
+    private static let command = "brew install mole"
 
     var body: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "mountain.2")
-                .font(.system(size: 48))
-                .foregroundStyle(Color.digNose)
-            Text("dig needs the Mole CLI")
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(Color.digText)
-            Text("dig drives Mole, the open-source cleanup tool it is built on.\ndig will be able to install and update this itself; for now, use Homebrew.")
-                .multilineTextAlignment(.center)
-                .foregroundStyle(Color.digTextSecondary)
-
-            Text("brew install mole")
-                .font(.system(.body, design: .monospaced))
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .digCard(cornerRadius: 10)
+        ContentUnavailableView {
+            Label("dig Needs Mole", systemImage: "shippingbox")
+        } description: {
+            Text("dig is a front end for Mole, the open-source cleanup tool that does the actual scanning and removing. Install it with Homebrew:")
+            Text(Self.command)
+                .font(.body.monospaced())
                 .textSelection(.enabled)
-
-            HStack(spacing: 10) {
-                Button("Copy command") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString("brew install mole", forType: .string)
-                }
-                .buttonStyle(.glass)
-
-                Button("Check again") { runtime.resolve() }
-                    .buttonStyle(.glassProminent)
-                    .tint(.digClay)
+        } actions: {
+            Button("Copy Command") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(Self.command, forType: .string)
             }
+            Button("Check Again") { runtime.resolve() }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
         }
-        .padding(40)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.digBackground)
+        .navigationTitle("Welcome")
     }
 }
 
