@@ -1,0 +1,53 @@
+# Mole Cleanup Preview - 2026-11-12 02:28:07
+#
+# How to protect files:
+# 1. Run mo clean --whitelist and press Enter to save your selections
+# 2. Append paths below to ~/.config/mole/whitelist, one per line
+# A saved file replaces optional defaults; built-in safety protections still apply.
+#
+# Example:
+#   /Users/*/Library/Caches/com.example.app
+#
+
+
+=== User essentials ===
+/Users/testuser/Library/Caches/Homebrew  # 40.9MB
+/Users/testuser/Library/Caches/claude-cli-nodejs  # 45KB
+/Users/testuser/Library/Logs/mole
+,  # 0B
+/Users/testuser/.Trash/.DS_Store  # 12KB
+/Users/testuser/.Trash/Gmail - ParkerTools Sales & Purchasing Interview.pdf  # 1.6MB
+
+=== App caches ===
+/Users/testuser/Library/Suggestions/Harvesting  # 512KB
+/Users/testuser/Library/Suggestions/Metrics  # 0B
+/Users/testuser/Library/Suggestions/email-to-name.kvcache  # 0B
+/Users/testuser/Library/Suggestions/journals  # 0B
+/Users/testuser/Library/Suggestions/phone-to-name.kvcache  # 0B
+/Users/testuser/Library/Suggestions/significant-pseudo-contacts.bf.bf2-head  # 0B
+/Users/testuser/Library/Suggestions/significant-pseudo-contacts.bf.bf2-tail  # 0B
+/Users/testuser/Library/Suggestions/suggestions-device-day-group  # 4KB
+/Users/testuser/Library/Caches/com.apple.helpd/CSHelpIndex.plist  # 29KB
+/Users/testuser/Library/Caches/com.apple.helpd/Generated  # 23.9MB
+/Users/testuser/Library/Caches/com.apple.helpd/HSTS.plist  # 4KB
+/Users/testuser/Library/Caches/com.apple.helpd/HelpCache.plist  # 37KB
+/Users/testuser/Library/Caches/com.apple.helpd/fsCachedData  # 16.2MB
+/Users/testuser/Library/Caches/com.apple.parsecd/Cohorts  # 0B
+/Users/testuser/Library/Caches/com.apple.parsecd/CustomFeedback  # 0B
+
+=== Developer tools ===
+/Users/testuser/.npm/_logs/2026-11-12T02_01_54_040Z-debug-0.log  # 4KB
+/Users/testuser/.npm/_logs/2026-11-12T02_27_52_076Z-debug-0.log  # 4KB
+/var/folders/2f/4xhnwm9558df1f1ttd5_vjjh0000gn/C/clang/ModuleCache  # 94.7MB
+/Users/testuser/Library/Developer/Xcode/DerivedData/CompilationCache.noindex  # 29KB
+/Users/testuser/Library/Developer/Xcode/DerivedData/ModuleCache.noindex  # 13.3MB
+/Users/testuser/Library/Developer/Xcode/DerivedData/SDKExplicitPrecompiledModules  # 135.9MB
+/Users/testuser/Library/Developer/Xcode/DerivedData/SDKStatCaches.noindex  # 15.3MB
+/Users/testuser/Library/Developer/Xcode/DerivedData/dig-aajligfcryjlfkdjnfgqcwwruwqm  # 73.1MB
+
+# ============================================
+# Summary
+# ============================================
+# Potential cleanup: 415.7MB
+# Items: 28
+# Categories: 3

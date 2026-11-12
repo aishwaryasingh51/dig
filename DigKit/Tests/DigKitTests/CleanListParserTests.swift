@@ -6,7 +6,7 @@ import Testing
 struct CleanListParserTests {
 
     private func realPreview() throws -> CleanList {
-        CleanListParser.parse(try Fixture.text("clean-list.txt"))
+        CleanListParser.parse(try Fixture.text("clean-list-1.48.txt"))
     }
 
     @Test("parses a real dry-run preview")
@@ -144,4 +144,69 @@ struct CleanListParserTests {
         #expect(list.allCandidates.first?.path == "/valid/path")
         #expect(list.malformedLines.count == 3)
     }
+
+    // MARK: - Mole 1.71 annotations
+
+    /// Built from Mole's own grammar (`clean.sh`, `render_clean_preview_from_ledger`):
+    /// `echo "$path  # $(bytes_to_human …)$item_note"`, where `item_note` is
+    /// `, N items` and/or `, counted under <ancestor>`, and an unmeasured row
+    /// reads `size unknown` in place of the size.
+    private let annotated = """
+    === Developer tools ===
+    /Users/me/.npm/_cacache  # 1.2GB, 4 items
+    /Users/me/.npm/_cacache/index-v5  # 300MB, counted under /Users/me/.npm/_cacache
+    /Users/me/Library/Caches/Odd, Name  # 2MB, 2 items, counted under /Users/me/Library/Caches/Odd, Parent
+    /Users/me/Library/Caches/Unmeasured  # size unknown
+    /Users/me/Library/Caches/Unmeasured/kid  # size unknown, 3 items, counted under /Users/me/Library/Caches/Unmeasured
+    """
+
+    @Test("a size followed by an item count still parses as that size")
+    func sizeWithItemCount() throws {
+        let c = CleanListParser.parse(annotated).allCandidates
+        #expect(c[0].sizeText == "1.2GB")
+        #expect(c[0].bytes == 1_200_000_000)
+        #expect(c[0].itemCount == 4)
+        #expect(c[0].coveredBy == nil)
+    }
+
+    @Test("a row counted under an ancestor names it and is left out of totals")
+    func coveredRows() throws {
+        let list = CleanListParser.parse(annotated)
+        let c = list.allCandidates
+        #expect(c[1].coveredBy == "/Users/me/.npm/_cacache")
+        #expect(c[1].sizeText == "300MB")
+        // Commas in either path must not confuse the note parser.
+        #expect(c[2].path == "/Users/me/Library/Caches/Odd, Name")
+        #expect(c[2].coveredBy == "/Users/me/Library/Caches/Odd, Parent")
+        #expect(c[2].itemCount == 2)
+        // 1.2GB counted once; the covered 300MB and 2MB are already inside it
+        // or inside their own ancestors.
+        #expect(list.totalBytes == 1_200_000_000)
+    }
+
+    @Test("'size unknown' is no size, not a parse failure")
+    func unknownSize() throws {
+        let c = CleanListParser.parse(annotated).allCandidates
+        #expect(c[3].sizeText == nil)
+        #expect(c[3].bytes == 0)
+        #expect(c[4].sizeText == nil)
+        #expect(c[4].itemCount == 3)
+        #expect(c[4].coveredBy == "/Users/me/Library/Caches/Unmeasured")
+        #expect(CleanListParser.parse(annotated).malformedLines.isEmpty)
+    }
+
+    @Test("a real 1.71 preview parses with every candidate counted")
+    func parses171Fixture() throws {
+        let text = try Fixture.text("clean-list-1.71.txt")
+        let list = CleanListParser.parse(text)
+        let rows = text.split(separator: "\n").filter { $0.hasPrefix("/") }.count
+        #expect(list.count == rows)
+        // This real preview contains a path with a newline in it; its tail
+        // (",  # 0B") is the one line that cannot be read, by design.
+        #expect(list.malformedLines == [",  # 0B"])
+        #expect(list.categories.map(\.name) == ["User essentials", "App caches", "Developer tools"])
+        #expect(list.totalBytes > 0)
+        #expect(list.allCandidates.allSatisfy { $0.sizeText == nil || $0.bytes > 0 || $0.sizeText == "0B" })
+    }
 }
+

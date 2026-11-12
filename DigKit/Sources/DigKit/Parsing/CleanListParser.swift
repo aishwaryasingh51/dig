@@ -2,7 +2,8 @@ import Foundation
 
 /// Parses `~/.config/mole/clean-list.txt`, written by `mo clean --dry-run`.
 ///
-/// Grammar, as emitted by Mole 1.48:
+/// Grammar, as emitted by Mole 1.48 (1.71 extends the annotation — see
+/// ``parseAnnotation(_:)``):
 /// ```
 /// # Mole Cleanup Preview - 2026-08-05 00:56:27
 /// #  (further comment lines)
@@ -82,13 +83,17 @@ public enum CleanListParser {
                 continue
             }
 
-            let (path, sizeText) = splitSize(line)
+            let (path, annotation) = splitSize(line)
             guard !path.isEmpty else {
                 malformed.append(line)
                 continue
             }
+            let note = parseAnnotation(annotation)
             currentCandidates.append(
-                .init(path: path, category: currentName ?? "Uncategorised", sizeText: sizeText)
+                .init(
+                    path: path, category: currentName ?? "Uncategorised",
+                    sizeText: note.size, itemCount: note.items, coveredBy: note.coveredBy
+                )
             )
         }
         closeCategory()
@@ -98,6 +103,32 @@ public enum CleanListParser {
             categories: categories,
             malformedLines: malformed
         )
+    }
+
+    private static let coveredMarker = ", counted under "
+    private static let unknownSize = "size unknown"
+
+    /// Reads the annotation after `  # `. Mole 1.71 writes
+    /// `<size>[, N items][, counted under <ancestor>]`, with `size unknown` in
+    /// place of an unmeasured size; 1.48 wrote the size alone. The ancestor is
+    /// matched first because it is a path and may itself contain ", ".
+    static func parseAnnotation(_ annotation: String?) -> (size: String?, items: Int, coveredBy: String?) {
+        guard var rest = annotation, !rest.isEmpty else { return (nil, 1, nil) }
+
+        var coveredBy: String?
+        if let marker = rest.range(of: coveredMarker) {
+            let ancestor = String(rest[marker.upperBound...]).trimmingCharacters(in: .whitespaces)
+            coveredBy = ancestor.isEmpty ? nil : ancestor
+            rest = String(rest[..<marker.lowerBound])
+        }
+
+        let parts = rest.components(separatedBy: ", ").map { $0.trimmingCharacters(in: .whitespaces) }
+        let size = parts.first.flatMap { $0.isEmpty || $0 == unknownSize ? nil : $0 }
+        var items = 1
+        for part in parts.dropFirst() where part.hasSuffix(" items") {
+            items = Int(part.dropLast(" items".count)) ?? 1
+        }
+        return (size, items, coveredBy)
     }
 
     /// Splits a candidate line into its path and optional size annotation,

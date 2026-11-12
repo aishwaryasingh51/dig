@@ -65,15 +65,39 @@ final class CleanReviewModel {
     }
 
     // MARK: - Selection
+    //
+    // What a row shows is what Mole will *actually* do, not just what was
+    // clicked. Mole's matcher keeps everything under a kept directory, and
+    // keeps every ancestor of a kept path — so unticking one row can keep
+    // others. `WhitelistMatch` mirrors those rules and is tested against
+    // Mole's own function.
 
-    func isSelected(_ candidate: CleanCandidate) -> Bool {
-        !protectedPaths.contains(candidate.path)
+    /// True when Mole will remove this row.
+    func isSelected(_ candidate: CleanCandidate) -> Bool { keeper(of: candidate) == nil }
+
+    /// The unticked path that keeps this row, or nil if it will be removed.
+    func keeper(of candidate: CleanCandidate) -> String? {
+        if protectedPaths.contains(candidate.path) { return candidate.path }
+        return protectedPaths.first { WhitelistMatch.protects($0, candidate.path) }
+    }
+
+    /// Kept only because of *another* row the user unticked; ticking it alone
+    /// cannot change that, so the UI shows the reason instead of a live box.
+    func isKeptIndirectly(_ candidate: CleanCandidate) -> Bool {
+        guard let keeper = keeper(of: candidate) else { return false }
+        return keeper != candidate.path
+    }
+
+    /// Why this row cannot be kept, if Mole would ignore its path in a
+    /// whitelist. Unticking it would silently do nothing.
+    func cannotKeepReason(_ candidate: CleanCandidate) -> String? {
+        WhitelistMatch.rejectionReason(candidate.path)
     }
 
     func toggle(_ candidate: CleanCandidate) {
         if protectedPaths.contains(candidate.path) {
             protectedPaths.remove(candidate.path)
-        } else {
+        } else if !isKeptIndirectly(candidate), cannotKeepReason(candidate) == nil {
             protectedPaths.insert(candidate.path)
         }
     }
@@ -82,7 +106,7 @@ final class CleanReviewModel {
         for candidate in category.candidates {
             if selected {
                 protectedPaths.remove(candidate.path)
-            } else {
+            } else if cannotKeepReason(candidate) == nil {
                 protectedPaths.insert(candidate.path)
             }
         }
@@ -104,8 +128,10 @@ final class CleanReviewModel {
     }
 
     var selectedCount: Int { selectedCandidates.count }
-    var selectedBytes: Int { selectedCandidates.reduce(0) { $0 + $1.bytes } }
-    var protectedCount: Int { protectedPaths.count }
+    /// Rows counted under an ancestor add nothing: their bytes are already in it.
+    var selectedBytes: Int { selectedCandidates.reduce(0) { $0 + $1.countedBytes } }
+    /// Rows Mole will leave alone, including ones kept by another row.
+    var protectedCount: Int { (list?.count ?? 0) - selectedCount }
 
     /// Candidates Mole listed that dig could not parse. Surfaced rather than
     /// hidden — an incomplete preview the user believes is complete is worse

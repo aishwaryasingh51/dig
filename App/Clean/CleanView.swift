@@ -169,6 +169,8 @@ private struct CategorySection: View {
                     CandidateRow(
                         candidate: candidate,
                         isSelected: model.isSelected(candidate),
+                        keptBy: model.isKeptIndirectly(candidate) ? model.keeper(of: candidate) : nil,
+                        cannotKeep: model.cannotKeepReason(candidate),
                         toggle: { model.toggle(candidate) }
                     )
                 }
@@ -217,9 +219,25 @@ private struct CategorySection: View {
 private struct CandidateRow: View {
     let candidate: CleanCandidate
     let isSelected: Bool
+    /// The other row whose untick keeps this one, if that is why it is kept.
+    let keptBy: String?
+    /// Why Mole would ignore this path in a whitelist, so it cannot be kept.
+    let cannotKeep: String?
     let toggle: () -> Void
 
     @State private var showingExplanation = false
+
+    private var isLocked: Bool { keptBy != nil || (cannotKeep != nil && isSelected) }
+
+    private var statusLine: String? {
+        if let keptBy { return "kept with \(URL(filePath: keptBy).lastPathComponent)" }
+        if !isSelected { return "kept" }
+        if cannotKeep != nil { return "can’t be kept" }
+        if let parent = candidate.coveredBy {
+            return "inside \(URL(filePath: parent).lastPathComponent) — size counted there"
+        }
+        return nil
+    }
 
     private var explanation: PathExplanation { PathKnowledge.explain(candidate.path) }
 
@@ -228,6 +246,10 @@ private struct CandidateRow: View {
             Toggle(isOn: Binding(get: { isSelected }, set: { _ in toggle() })) { EmptyView() }
                 .toggleStyle(.checkbox)
                 .labelsHidden()
+                .disabled(isLocked)
+                .help(keptBy.map { "Kept because \($0) is kept — Mole keeps everything inside a kept folder, and every folder containing one." }
+                      ?? cannotKeep
+                      ?? "")
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(candidate.path)
@@ -236,10 +258,10 @@ private struct CandidateRow: View {
                     .truncationMode(.middle)
                     .foregroundStyle(isSelected ? Color.digText : Color.digTextSecondary)
                     .help(candidate.path)
-                if !isSelected {
-                    Text("kept")
+                if let statusLine {
+                    Text(statusLine)
                         .font(.caption2)
-                        .foregroundStyle(Color.digMoss)
+                        .foregroundStyle(isSelected ? Color.digTextSecondary : Color.digMoss)
                 }
             }
 
@@ -265,11 +287,11 @@ private struct CandidateRow: View {
         }
         .padding(.vertical, 3)
         .contentShape(.rect)
-        .onTapGesture(perform: toggle)
+        .onTapGesture { if !isLocked { toggle() } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(candidate.path)
         .accessibilityValue(
-            "\(isSelected ? "will be removed" : "kept"), \(candidate.sizeText ?? "unknown size"). \(explanation.summary)"
+            "\(isSelected ? "will be removed" : "kept")\(statusLine.map { ", \($0)" } ?? ""), \(candidate.sizeText ?? "unknown size"). \(explanation.summary)"
         )
         .accessibilityAddTraits(.isButton)
     }

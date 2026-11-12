@@ -6,17 +6,31 @@ public struct CleanCandidate: Sendable, Identifiable, Hashable {
     public let path: String
     public let category: String
     /// The CLI's own size string ("103.4MB"), or nil when the line carried no
-    /// annotation. Show this rather than a reformatted `bytes`.
+    /// size or said `size unknown`. Show this rather than a reformatted `bytes`.
     public let sizeText: String?
     /// Approximate bytes parsed from `sizeText`, for totals and sorting.
     public let bytes: Int
+    /// How many items Mole grouped into this row (`, 3 items`); 1 otherwise.
+    public let itemCount: Int
+    /// The ancestor candidate whose size already includes this one
+    /// (`, counted under <path>`). Such a row stays listed so the user can see
+    /// and keep it, but its bytes are never added to a total a second time.
+    public let coveredBy: String?
 
-    public init(path: String, category: String, sizeText: String?) {
+    public init(
+        path: String, category: String, sizeText: String?,
+        itemCount: Int = 1, coveredBy: String? = nil
+    ) {
         self.path = path
         self.category = category
         self.sizeText = sizeText
         self.bytes = sizeText.flatMap(ByteString.parse) ?? 0
+        self.itemCount = max(1, itemCount)
+        self.coveredBy = coveredBy
     }
+
+    /// Bytes this row adds to a total: zero when an ancestor already counts them.
+    public var countedBytes: Int { coveredBy == nil ? bytes : 0 }
 }
 
 /// A parsed `~/.config/mole/clean-list.txt`.
@@ -34,7 +48,7 @@ public struct CleanList: Sendable {
         public var id: String { name }
         public let name: String
         public let candidates: [CleanCandidate]
-        public var bytes: Int { candidates.reduce(0) { $0 + $1.bytes } }
+        public var bytes: Int { candidates.reduce(0) { $0 + $1.countedBytes } }
     }
 
     public var allCandidates: [CleanCandidate] { categories.flatMap(\.candidates) }

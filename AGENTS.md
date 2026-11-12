@@ -181,6 +181,16 @@ history shows `trashed: 0`). An earlier version of this note claimed lost
 entries were recoverable from the Trash; they are not. That is why the Clean
 button opens a confirmation stating the deletion is permanent.
 
+### 3b. Show what Mole will keep, not what was clicked
+
+A deselection keeps more than its own row: Mole keeps everything under a kept
+directory and every ancestor of a kept path. `CleanReviewModel` asks
+`WhitelistMatch` (tested case-by-case against Mole's `is_path_whitelisted`)
+whether each row is kept, and totals use `countedBytes`, which is zero for a
+row Mole reports as `counted under` an ancestor. Rows whose path Mole would
+reject from a whitelist cannot be unticked — doing so would silently protect
+nothing.
+
 ### 4. Parse failures must fail toward under-cleaning
 
 `CleanListParser` drops lines it cannot read rather than guessing. This is safe

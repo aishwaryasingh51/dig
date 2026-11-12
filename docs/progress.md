@@ -252,6 +252,9 @@ comment at the relevant code.
 | `get_dir_size_kb` returns 0 for regular files — installers need `du` | `mole-bridge.sh` |
 | Whitelist patterns are stored as `~/…`; the picker's literal `$HOME` matches nothing, and `clean.sh` expands `~`, `$HOME` and `${HOME}` on read | `MoleWhitelist` |
 | `uninstall --whitelist` does not exist — Mole errors and points at clean/optimize | parity matrix |
+| Mole 1.71 preview rows read `<size>[, N items][, counted under <ancestor>]` or `size unknown`; covered rows are already inside their ancestor's size | `CleanListParser.parseAnnotation` |
+| Mole's whitelist keeps everything under a kept plain directory **and every ancestor** of a kept path — verified against `is_path_whitelisted` 🔬 | `WhitelistMatch`, Clean "kept with …" |
+| Mole silently drops whitelist entries containing `..`, `//` or control characters | Clean "can't be kept" |
 | `mo clean` rescans when it runs rather than replaying the preview; dig rescans a preview older than 10 min before allowing a clean, and reports Mole's own counts from `history` afterwards | `CleanReviewModel` |
 | Mole's history timestamps are local time (`date '+%Y-%m-%d %H:%M:%S'`) | `CleanReviewModel.actualResult` |
 | Foundation's `Process` makes each child a process-group leader and `terminate()` signals the group, so cancelling reaches Mole's grandchildren 🔬 | `ProcessTreeTests` |

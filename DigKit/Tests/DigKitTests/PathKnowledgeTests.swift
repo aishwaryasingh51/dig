@@ -99,7 +99,7 @@ struct PathKnowledgeTests {
 
     @Test("every path yields an explanation, never nil or empty")
     func totalFunction() throws {
-        let list = CleanListParser.parse(try Fixture.text("clean-list.txt"))
+        let list = CleanListParser.parse(try Fixture.text("clean-list-1.48.txt"))
         #expect(list.count > 0)
 
         for candidate in list.allCandidates {
@@ -117,7 +117,7 @@ struct PathKnowledgeTests {
     /// not pulling its weight and the table needs extending.
     @Test("most real candidates get better than 'unknown'")
     func coverageOfRealCandidates() throws {
-        let list = CleanListParser.parse(try Fixture.text("clean-list.txt"))
+        let list = CleanListParser.parse(try Fixture.text("clean-list-1.48.txt"))
         let explained = list.allCandidates.map { PathKnowledge.explain($0.path) }
         let unknown = explained.count { $0.confidence == .unknown }
         let ratio = Double(unknown) / Double(explained.count)
