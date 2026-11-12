@@ -201,5 +201,25 @@ struct MoleScannerTests {
 
         #expect(Set(found) == [odd.path(percentEncoded: false), plain.path(percentEncoded: false)])
     }
+
+    /// The Sweep screens tell the user where Mole looks. That list must be
+    /// Mole's, read at run time — dig's old copy said "Downloads, Desktop and
+    /// Documents" while Mole searched twelve places.
+    @Test("search locations come from Mole's own configuration")
+    func searchLocations() async throws {
+        let source = try #require(MoleLocator().locate())
+        let home = FileManager.default.temporaryDirectory.appending(path: "dig-loc-\(UUID().uuidString)")
+        let config = home.appending(path: ".config/mole")
+        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: home.appending(path: "Code/mine"), withIntermediateDirectories: true)
+        try "~/Code/mine\n".write(to: config.appending(path: "purge_paths"), atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        let scanner = MoleScanner(executable: source.executable, home: home)
+        #expect(try await scanner.searchLocations(.artifacts) == ["~/Code/mine"])
+        let installers = try await scanner.searchLocations(.installers)
+        #expect(installers.contains("~/Downloads"))
+        #expect(installers.count > 3)
+    }
 }
 

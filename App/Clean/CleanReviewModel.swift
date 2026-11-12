@@ -180,7 +180,7 @@ final class CleanReviewModel {
             scannedAt = Date()
             phase = .reviewing
         } catch {
-            phase = .failed(String(describing: error))
+            phase = .failed(ErrorText.describe(error))
         }
     }
 
@@ -234,7 +234,7 @@ final class CleanReviewModel {
             // that is a stop the user asked for, not a failure.
             phase = Task.isCancelled
                 ? .stopped
-                : .failed("\(error)\n\nYour whitelist is back to how it was before the clean.")
+                : .failed("\(ErrorText.describe(error))\n\nYour whitelist is back to how it was before the clean.")
         }
     }
 

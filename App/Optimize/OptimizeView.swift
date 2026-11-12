@@ -85,7 +85,7 @@ final class OptimizeModel {
                 self?.phase = .finished(dryRun: dryRun)
             } catch {
                 guard !Task.isCancelled else { return }
-                self?.phase = .failed(String(describing: error))
+                self?.phase = .failed(ErrorText.describe(error))
             }
             if !dryRun { self?.gate.release(.optimize) }
         }

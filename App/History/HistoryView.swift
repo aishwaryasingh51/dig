@@ -27,7 +27,7 @@ final class HistoryModel {
             log = try await client.history()
             phase = .ready
         } catch {
-            phase = .failed(String(describing: error))
+            phase = .failed(ErrorText.describe(error))
         }
     }
 

@@ -38,9 +38,9 @@ final class SweepModel {
         var explanation: String {
             switch self {
             case .artifacts:
-                "Build directories your tools regenerate — node_modules, .build, target.\nOnly ones untouched for a week or more are listed."
+                "Build folders your tools can regenerate — node_modules, .build, target and the rest of Mole’s list — found inside project folders."
             case .installers:
-                "Disk images and installer packages left in Downloads, Desktop and Documents\nafter you installed the app."
+                "Disk images, packages and installer archives (.dmg, .pkg, .iso, .xip, .zip) left behind after installing."
             }
         }
     }
@@ -58,6 +58,8 @@ final class SweepModel {
     private(set) var phase: Phase = .idle
     private(set) var candidates: [ScanCandidate] = []
     private(set) var selected: Set<String> = []
+    /// Where Mole will look, read from Mole — shown so nobody has to guess.
+    private(set) var locations: [String] = []
 
     private let scanner: MoleScanner
     let gate: OperationGate
@@ -90,6 +92,11 @@ final class SweepModel {
     func selectAll() { selected = Set(candidates.map(\.path)) }
     func selectNone() { selected.removeAll() }
 
+    func loadLocations() async {
+        guard locations.isEmpty else { return }
+        locations = (try? await scanner.searchLocations(kind == .artifacts ? .artifacts : .installers)) ?? []
+    }
+
     func scan() async {
         phase = .scanning
         selected = []
@@ -97,7 +104,7 @@ final class SweepModel {
             candidates = try await scanner.scan(kind == .artifacts ? .artifacts : .installers)
             phase = .ready
         } catch {
-            phase = .failed(String(describing: error))
+            phase = .failed(ErrorText.describe(error))
         }
     }
 
@@ -124,7 +131,7 @@ final class SweepModel {
                 failed: outcome.failed.count
             )
         } catch {
-            phase = .failed(String(describing: error))
+            phase = .failed(ErrorText.describe(error))
         }
     }
 

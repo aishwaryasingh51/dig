@@ -60,7 +60,7 @@ final class SystemMonitor {
             } catch is CancellationError {
                 // Ordinary stop.
             } catch {
-                self?.state = .failed(String(describing: error))
+                self?.state = .failed(ErrorText.describe(error))
             }
         }
     }

@@ -118,7 +118,7 @@ final class AnalyzeModel {
                 // Superseded by a newer navigation.
             } catch {
                 guard !Task.isCancelled else { return }
-                phase = .failed(String(describing: error))
+                phase = .failed(ErrorText.describe(error))
             }
         }
     }

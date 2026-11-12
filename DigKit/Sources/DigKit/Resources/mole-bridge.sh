@@ -54,6 +54,23 @@ dig_cleanup() {
 }
 trap dig_cleanup EXIT
 
+# Prints an absolute path under $HOME in Mole's portable "~/..." form. The "~"
+# is held in a variable: "\~" in a ${var/#pat/repl} replacement emits a literal
+# backslash-tilde.
+# Mole sometimes canonicalises (/var -> /private/var), so match either
+# spelling of home.
+portable_home='~'
+HOME_PHYSICAL=$(cd "$HOME" 2>/dev/null && pwd -P || printf '%s' "$HOME")
+contract_home() {
+    if [[ -n "$HOME" && "$1" == "$HOME"/* ]]; then
+        printf '%s%s\n' "$portable_home" "${1#"$HOME"}"
+    elif [[ -n "$HOME_PHYSICAL" && "$1" == "$HOME_PHYSICAL"/* ]]; then
+        printf '%s%s\n' "$portable_home" "${1#"$HOME_PHYSICAL"}"
+    else
+        printf '%s\n' "$1"
+    fi
+}
+
 emit_with_sizes() {
     # Reads NUL-separated paths on stdin, emits "<size-kb>\t<path>\0" using
     # Mole's own sizer so the numbers match what the CLI would report.
@@ -137,6 +154,23 @@ installer-scan)
     scan_all_installers 2>/dev/null | sort -zu | emit_with_sizes
     ;;
 
+scan-paths)
+    # Where Mole will look, for display. Purge reads the user's purge_paths
+    # (or Mole's discovered defaults); installers use Mole's fixed list.
+    case "${3:-}" in
+        purge)
+            load_purge_config >/dev/null 2>&1
+            for p in "${PURGE_SEARCH_PATHS[@]}"; do contract_home "$p"; done
+            ;;
+        installers)
+            export MOLE_TEST_MODE=1
+            source "$LIBEXEC/bin/installer.sh" >/dev/null 2>&1
+            for p in "${INSTALLER_SCAN_PATHS[@]}"; do contract_home "$p"; done
+            ;;
+        *) echo "scan-paths needs purge or installers" >&2; exit 2 ;;
+    esac
+    ;;
+
 whitelist-items|whitelist-load|whitelist-save|whitelist-safety)
     mode="${3:-clean}"
     case "$mode" in
@@ -155,14 +189,6 @@ whitelist-items|whitelist-load|whitelist-save|whitelist-safety)
     # produces patterns like "\~/Library/Caches/..." that match nothing.
     portable_home='~'
     to_portable() { printf '%s' "${1/#\$HOME/$portable_home}"; }
-    # The same, for a pattern Mole has already expanded to an absolute path.
-    contract_home() {
-        if [[ -n "$HOME" && "$1" == "$HOME"/* ]]; then
-            printf '%s%s\n' "$portable_home" "${1#"$HOME"}"
-        else
-            printf '%s\n' "$1"
-        fi
-    }
 
     case "$COMMAND" in
     whitelist-items)

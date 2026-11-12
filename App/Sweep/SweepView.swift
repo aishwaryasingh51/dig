@@ -14,7 +14,7 @@ struct SweepView: View {
         VStack(spacing: 0) {
             switch model.phase {
             case .idle:
-                Intro(kind: model.kind) { Task { await model.scan() } }
+                Intro(kind: model.kind, locations: model.locations) { Task { await model.scan() } }
             case .scanning:
                 Busy(title: "Looking through your folders…")
             case .removing:
@@ -33,6 +33,7 @@ struct SweepView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.digBackground)
         .navigationTitle(model.kind.title)
+        .task { await model.loadLocations() }
         .alert(isPresented: doneAlert) { doneAlertContent }
         .confirmationDialog(
             "Move \(model.selectedCandidates.count) \(model.selectedCandidates.count == 1 ? "item" : "items") (\(ByteString.format(model.selectedBytes))) to the Trash?",
@@ -190,6 +191,7 @@ private struct SweepRow: View {
 
 private struct Intro: View {
     let kind: SweepModel.Kind
+    let locations: [String]
     let scan: () -> Void
 
     var body: some View {
@@ -203,6 +205,23 @@ private struct Intro: View {
             Text(kind.explanation)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Color.digTextSecondary)
+            if !locations.isEmpty {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(kind == .artifacts ? "Mole looks in your project folders:" : "Mole looks in:")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Color.digTextSecondary)
+                    ForEach(locations, id: \.self) { location in
+                        Text(location)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(Color.digTextSecondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                }
+                .padding(12)
+                .frame(maxWidth: 460, alignment: .leading)
+                .digCard(cornerRadius: 10)
+            }
             Text("Nothing is selected until you pick it, and everything goes to the Trash.")
                 .font(.caption)
                 .foregroundStyle(Color.digMoss)

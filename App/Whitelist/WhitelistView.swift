@@ -70,7 +70,7 @@ final class WhitelistModel {
             original = saved
             phase = .ready
         } catch {
-            phase = .failed(String(describing: error))
+            phase = .failed(ErrorText.describe(error))
         }
     }
 
@@ -91,7 +91,7 @@ final class WhitelistModel {
             usingDefaults = false
             phase = .ready
         } catch {
-            phase = .failed(String(describing: error))
+            phase = .failed(ErrorText.describe(error))
         }
     }
 

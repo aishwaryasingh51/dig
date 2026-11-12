@@ -129,6 +129,13 @@ public struct MoleScanner: Sendable {
         try await run("targets").split(separator: "\n").map(String.init)
     }
 
+    /// Where Mole will look, in Mole's portable `~/…` form, for display. Purge
+    /// follows the user's `purge_paths`; installers use Mole's fixed list.
+    public func searchLocations(_ kind: Kind) async throws -> [String] {
+        try await run("scan-paths", kind == .artifacts ? "purge" : "installers")
+            .split(separator: "\n").map(String.init).filter { !$0.isEmpty }
+    }
+
     public func scan(_ kind: Kind) async throws -> [ScanCandidate] {
         let output = try await run(kind.bridgeCommand)
         // NUL-separated records, because a path can contain a newline.

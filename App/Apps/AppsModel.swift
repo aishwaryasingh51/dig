@@ -63,7 +63,7 @@ final class AppsModel {
             apps = try await client.appInventory()
             phase = .ready
         } catch {
-            phase = .failed(String(describing: error))
+            phase = .failed(ErrorText.describe(error))
         }
     }
 
@@ -87,7 +87,7 @@ final class AppsModel {
             let output = try await client.uninstallPreview(app)
             removal = .preview(output.strippingANSI())
         } catch {
-            removal = .failed(String(describing: error))
+            removal = .failed(ErrorText.describe(error))
         }
     }
 
@@ -114,7 +114,7 @@ final class AppsModel {
                 )
                 removal = .handedOff(app.name)
             } catch {
-                removal = .failed(String(describing: error))
+                removal = .failed(ErrorText.describe(error))
             }
         }
     }
