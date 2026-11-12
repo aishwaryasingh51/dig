@@ -103,6 +103,24 @@ final class OptimizeModel {
     }
 
     var isRunning: Bool { if case .running = phase { true } else { false } }
+
+    private(set) var handoffError: String?
+
+    /// The full optimize, system steps included. Mole asks for the admin
+    /// password itself, which needs a real terminal; dig has no privileged
+    /// helper, so it opens Terminal on `mo optimize`.
+    func runWithAdminInTerminal() {
+        handoffError = nil
+        Task {
+            do {
+                try await TerminalHandoff.open(
+                    executable: client.executable, arguments: ["optimize"], title: "Optimize with administrator access"
+                )
+            } catch {
+                handoffError = ErrorText.describe(error)
+            }
+        }
+    }
 }
 
 
@@ -152,9 +170,17 @@ struct OptimizeView: View {
             Text("Flushes DNS, rebuilds icon and QuickLook caches, repairs file\nassociations and optimises system databases.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Color.digTextSecondary)
-            Text("Steps needing administrator access are skipped for now.")
+            Text("Run here, steps that need administrator access are skipped. To include them, run it in Terminal, where Mole asks for your password.")
                 .font(.caption)
+                .multilineTextAlignment(.center)
                 .foregroundStyle(Color.digAmber)
+                .frame(maxWidth: 440)
+            Button("Run with administrator access in Terminal…") { model.runWithAdminInTerminal() }
+                .buttonStyle(.link)
+                .help("Opens Terminal running “mo optimize”")
+            if let error = model.handoffError {
+                Text(error).font(.caption).foregroundStyle(Color.digRust)
+            }
 
             HStack(spacing: 10) {
                 Button("Preview") { model.run(dryRun: true) }
