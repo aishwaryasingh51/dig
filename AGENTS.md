@@ -170,6 +170,10 @@ stop applying. So when no file exists, dig must write Mole's *effective* set
 `baseline:`, and must not create the file at all when nothing is deselected.
 `defaultsSurviveManagedBlock` in `WhitelistLiveTests` fails without this.
 A missing backup must never be restored as an empty file — strip the block.
+Handle the file as **bytes**, and fail if an existing file cannot be read:
+treating unreadable as empty once ran a clean with only dig's block in force
+and then "restored" the user's file to nothing. Write through a **symlinked**
+whitelist (Stow dotfiles), never over the link.
 
 Use the scoped `withProtectedPaths(_:baseline:_:)` API; never add a begin/end pair a
 caller could forget to close. `recover()` must run before anything else reads or

@@ -307,5 +307,58 @@ struct WhitelistManagerTests {
         try sandbox.manager.recover()
         #expect(sandbox.readWhitelist() == "/mine\n")
     }
+
+    // MARK: - Files dig cannot read as text
+
+    @Test("a whitelist that isn't UTF-8 keeps every byte, during and after")
+    func nonUTF8IsPreserved() async throws {
+        let sandbox = try Sandbox()
+        var bytes = Data("~/Library/Caches/Keep\n/Users/x/Caf".utf8)
+        bytes.append(0xE9)
+        bytes.append(contentsOf: Array("\n".utf8))
+        try FileManager.default.createDirectory(at: sandbox.whitelist.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try bytes.write(to: sandbox.whitelist)
+
+        var during = Data()
+        try await sandbox.manager.withProtectedPaths(["/p/Keep"]) {
+            during = (try? Data(contentsOf: sandbox.whitelist)) ?? Data()
+        }
+        #expect(during.starts(with: bytes), "the user's own protections must stay in force while Mole cleans")
+        #expect(try Data(contentsOf: sandbox.whitelist) == bytes)
+    }
+
+    @Test("an existing whitelist dig cannot read stops the clean and is left alone")
+    func unreadableRefuses() async throws {
+        let sandbox = try Sandbox()
+        try sandbox.writeWhitelist("/mine\n")
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: sandbox.whitelist.path(percentEncoded: false))
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: sandbox.whitelist.path(percentEncoded: false)) }
+
+        var ran = false
+        await #expect(throws: (any Error).self) {
+            try await sandbox.manager.withProtectedPaths(["/p/Keep"]) { ran = true }
+        }
+        #expect(!ran, "cleaning without the user's protections must not start")
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: sandbox.whitelist.path(percentEncoded: false))
+        #expect(sandbox.readWhitelist() == "/mine\n")
+    }
+
+    @Test("a symlinked whitelist stays a symlink, and its target comes back intact")
+    func symlinkSurvives() async throws {
+        let sandbox = try Sandbox()
+        let target = sandbox.home.appending(path: "dotfiles-whitelist")
+        try "/mine\n".write(to: target, atomically: true, encoding: .utf8)
+        try FileManager.default.createDirectory(at: sandbox.whitelist.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: sandbox.whitelist, withDestinationURL: target)
+
+        var during = ""
+        try await sandbox.manager.withProtectedPaths(["/p/Keep"]) {
+            during = sandbox.readWhitelist() ?? ""
+        }
+        #expect(during.contains("/p/Keep"), "Mole reads through the link, so the block must land in the target")
+        let type = try FileManager.default.attributesOfItem(atPath: sandbox.whitelist.path(percentEncoded: false))[.type] as? FileAttributeType
+        #expect(type == .typeSymbolicLink)
+        #expect(try String(contentsOf: target, encoding: .utf8) == "/mine\n")
+    }
 }
 

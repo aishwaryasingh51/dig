@@ -45,6 +45,13 @@ public struct WhitelistManager: Sendable {
             ?? URL.applicationSupportDirectory.appending(path: "dig", directoryHint: .isDirectory)
     }
 
+    /// Where the whitelist's bytes actually live. Users who keep dotfiles in a
+    /// repo (Stow and similar) have `~/.config/mole/whitelist` as a symlink; an
+    /// atomic write to the link path would replace the link with a plain file,
+    /// silently detaching it from their repo. Mole reads through the link, so
+    /// dig reads and writes the target.
+    private var fileURL: URL { whitelistURL.resolvingSymlinksInPath() }
+
     private var backupURL: URL { stateDirectory.appending(path: "whitelist.backup") }
     private var sentinelURL: URL { stateDirectory.appending(path: "whitelist.inprogress") }
 
@@ -151,20 +158,21 @@ public struct WhitelistManager: Sendable {
             at: whitelistURL.deletingLastPathComponent(), withIntermediateDirectories: true
         )
 
-        let original = (try? String(contentsOf: whitelistURL, encoding: .utf8)) ?? ""
+        // Raw bytes, and a hard failure if an existing file cannot be read.
+        // Treating "could not read" as "empty" once meant a non-UTF-8 or
+        // unreadable whitelist was replaced by dig's block alone — Mole then
+        // cleaned without the user's protections — and "restored" as empty.
+        let original: Data = session.originalExisted ? try Data(contentsOf: fileURL) : Data()
 
         // Backup first: if anything below fails, the user's file is already safe.
-        try Data(original.utf8).write(to: backupURL, options: .atomic)
+        try original.write(to: backupURL, options: .atomic)
         try JSONEncoder().encode(session).write(to: sentinelURL, options: .atomic)
 
         // No file means Mole's defaults are in force. Carry them into the
         // file being created, or creating it would switch them off.
-        let base = session.originalExisted
-            ? original
-            : Self.baselineText(baseline)
+        let base = session.originalExisted ? original : Data(Self.baselineText(baseline).utf8)
 
-        try Data(Self.compose(original: base, protecting: paths).utf8)
-            .write(to: whitelistURL, options: .atomic)
+        try Self.compose(original: base, protecting: paths).write(to: fileURL, options: .atomic)
     }
 
     private func end(session: Session) throws {
@@ -181,23 +189,24 @@ public struct WhitelistManager: Sendable {
                 try stripManagedBlock()
                 return
             }
-            try backup.write(to: whitelistURL, options: .atomic)
+            try backup.write(to: fileURL, options: .atomic)
         } else {
             // The user had no whitelist before dig ran. Leaving an empty file
             // behind would be a visible, if harmless, change to their config.
-            try? FileManager.default.removeItem(at: whitelistURL)
+            try? FileManager.default.removeItem(at: fileURL)
         }
     }
 
     /// Last-resort restore: remove dig's block and keep everything else.
     private func stripManagedBlock() throws {
-        guard let current = try? String(contentsOf: whitelistURL, encoding: .utf8) else { return }
+        guard let current = try? Data(contentsOf: fileURL) else { return }
         let cleaned = Self.removingManagedBlock(from: current)
+        guard cleaned != current else { return }   // no block: nothing of dig's to remove
 
-        if cleaned.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            try? FileManager.default.removeItem(at: whitelistURL)
+        if cleaned.allSatisfy({ $0 == 0x0A || $0 == 0x20 || $0 == 0x09 || $0 == 0x0D }) {
+            try? FileManager.default.removeItem(at: fileURL)
         } else {
-            try Data(cleaned.utf8).write(to: whitelistURL, options: .atomic)
+            try cleaned.write(to: fileURL, options: .atomic)
         }
     }
 
@@ -207,6 +216,15 @@ public struct WhitelistManager: Sendable {
     }
 
     // MARK: - Text handling
+
+    /// The user's bytes untouched, then dig's block. Bytes, not text, so a
+    /// file that is not valid UTF-8 survives exactly.
+    static func compose(original: Data, protecting paths: [String]) -> Data {
+        var out = original
+        if let last = out.last, last != 0x0A { out.append(0x0A) }
+        out.append(contentsOf: Array(compose(original: "", protecting: paths).utf8))
+        return out
+    }
 
     static func compose(original: String, protecting paths: [String]) -> String {
         var out = original
@@ -226,6 +244,24 @@ public struct WhitelistManager: Sendable {
         guard !patterns.isEmpty else { return "" }
         return "# Mole's effective protections, carried by dig while it cleans\n"
             + patterns.joined(separator: "\n") + "\n"
+    }
+
+    /// Byte-level version: lines outside dig's markers are kept verbatim,
+    /// whatever their encoding.
+    static func removingManagedBlock(from data: Data) -> Data {
+        var kept: [Data] = []
+        var inside = false
+        for line in data.split(separator: 0x0A, omittingEmptySubsequences: false) {
+            let trimmed = String(decoding: line, as: UTF8.self).trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix(beginMarker) { inside = true; continue }
+            if trimmed.hasPrefix(endMarker) { inside = false; continue }
+            if !inside { kept.append(Data(line)) }
+        }
+        if kept.last?.isEmpty == true { kept.removeLast() }
+        guard !kept.isEmpty else { return Data() }
+        var out = Data(kept.joined(separator: [0x0A]))
+        out.append(0x0A)
+        return out
     }
 
     static func removingManagedBlock(from text: String) -> String {
