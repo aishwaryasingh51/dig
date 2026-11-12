@@ -96,8 +96,10 @@ path requirement.
 ### F5 — Apps · shipped
 
 Inventory from `mo uninstall --list` with real app icons, size and source
-(Homebrew / direct). Uninstall drives `mo uninstall <name>` with `"y\n"` on
-stdin. Dry-run preview before any removal.
+(Homebrew / direct). The preview is `mo uninstall <name> --dry-run` (exit 0 or
+4). The removal itself runs in Terminal via `TerminalHandoff`, because Mole 1.71
+refuses to accept the confirmation from anything but a real terminal — dig shows
+the exact command first. Trash by default; `--permanent` is an opt-in toggle.
 
 ### F6 — Purge and Installers · shipped
 

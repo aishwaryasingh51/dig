@@ -227,7 +227,7 @@ comment at the relevant code.
 |---|---|
 | Piping stdout is what makes Mole emit JSON — no flag exists for `status`/`uninstall --list` | `MoleProcess` |
 | `analyze` needs `--json` **before** the path; Go's `flag` stops at the first non-flag arg | `MoleClient.analyze` |
-| `uninstall`'s `[y/N]` reads plain stdin, not `/dev/tty` | `MoleClient.uninstall` |
+| ~~`uninstall`'s `[y/N]` reads plain stdin~~ — true on 1.48; since 1.71 Mole refuses to confirm without a TTY, and a dry run exits 4 🔬 | `MoleClient.uninstallPreview`, `TerminalHandoff` |
 | Mole honours `~/.config/mole/whitelist` — whitelisting removes exactly that path from the next preview | `WhitelistLiveTests` |
 | `clean-list.txt` can split one entry across two lines when a path contains a newline | `CleanListParser` |
 | Breaking a `for await` loop does **not** kill a watch process while anything holds the stream | `MoleWatch` |

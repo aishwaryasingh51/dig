@@ -25,8 +25,8 @@ final class AppsModel {
         case previewing
         /// Dry-run output, shown verbatim for confirmation.
         case preview(String)
-        case removing
-        case removed(String)
+        /// Terminal is open on `mo uninstall`; the user confirms there.
+        case handedOff(String)
         case failed(String)
     }
 
@@ -75,34 +75,55 @@ final class AppsModel {
 
     // MARK: - Uninstall
 
+    /// Opt-in: Mole deletes instead of moving to the Trash (`--permanent`).
+    var permanentDelete = false
+
     /// Step one: always a dry run. Nothing is removed here.
     func preview(_ app: AppInventoryItem) async {
         selected = app
+        permanentDelete = false
         removal = .previewing
         do {
-            let output = try await client.uninstall(app, dryRun: true)
-            removal = .preview(output.stdoutText.strippingANSI())
+            let output = try await client.uninstallPreview(app)
+            removal = .preview(output.strippingANSI())
         } catch {
             removal = .failed(String(describing: error))
         }
     }
 
-    /// Step two, only reachable from a preview the user has seen.
+    /// The command Terminal will run, shown to the user before it opens.
+    var handoffLine: String? {
+        guard let app = selected else { return nil }
+        return TerminalHandoff.displayLine(
+            executable: client.executable,
+            arguments: MoleClient.uninstallArguments(app, permanent: permanentDelete)
+        )
+    }
+
+    /// Step two, only reachable from a preview the user has seen. Mole asks for
+    /// the final confirmation in a real terminal and will not accept it from
+    /// dig, so this opens Terminal with exactly the previewed command.
     func confirmRemoval() {
         guard case .preview = removal, let app = selected else { return }
-        gate.start(.apps) { [self] in await performRemoval(of: app) }
+        Task {
+            do {
+                try await TerminalHandoff.open(
+                    executable: client.executable,
+                    arguments: MoleClient.uninstallArguments(app, permanent: permanentDelete),
+                    title: "Uninstall \(app.name)"
+                )
+                removal = .handedOff(app.name)
+            } catch {
+                removal = .failed(String(describing: error))
+            }
+        }
     }
 
-    private func performRemoval(of app: AppInventoryItem) async {
-        removal = .removing
-        do {
-            _ = try await client.uninstall(app, dryRun: false)
-            removal = .removed(app.name)
-            apps.removeAll { $0.id == app.id }
-            selected = nil
-        } catch {
-            removal = .failed(String(describing: error))
-        }
+    /// The user is back from Terminal: the app list may have changed.
+    func returnedFromTerminal() async {
+        removal = .none
+        selected = nil
+        await load()
     }
 
     func cancelRemoval() {

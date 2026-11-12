@@ -73,6 +73,11 @@ struct RootView: View {
         } detail: {
             detail
                 .frame(minWidth: 620, minHeight: 460)
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if models.isUntestedVersion, let version = models.cliVersion {
+                        UntestedVersionBanner(version: version)
+                    }
+                }
         }
         .tint(.digClay)
     }
@@ -100,5 +105,25 @@ struct RootView: View {
         case .history:
             HistoryView(model: models.history, client: client)
         }
+    }
+}
+
+/// Mole changed its contract several times between releases dig was built
+/// against. On an unverified release dig keeps working but says so.
+private struct UntestedVersionBanner: View {
+    let version: String
+
+    var body: some View {
+        Label {
+            Text("Mole \(version) hasn’t been tested with dig (tested: \(MoleCompatibility.testedSeries.map { $0 + ".x" }.joined(separator: ", "))). Previews still come from Mole, but review carefully before removing anything.")
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.digAmber)
+        }
+        .font(.callout)
+        .foregroundStyle(Color.digText)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.bar)
     }
 }

@@ -24,6 +24,10 @@ final class AppModels {
     let optimize: OptimizeModel
     let history: HistoryModel
 
+    /// The CLI's version, once known; drives the untested-version banner.
+    private(set) var cliVersion: String?
+    var isUntestedVersion: Bool { cliVersion.map { !MoleCompatibility.isTested($0) } ?? false }
+
     init(client: MoleClient) {
         self.client = client
         clean = CleanReviewModel(client: client, gate: gate)
@@ -33,5 +37,8 @@ final class AppModels {
         analyze = AnalyzeModel(client: client)
         optimize = OptimizeModel(client: client, gate: gate)
         history = HistoryModel(client: client)
+        Task { [weak self] in
+            self?.cliVersion = try? await client.version()
+        }
     }
 }

@@ -138,6 +138,29 @@ struct LiveCLITests {
         #expect(!log.logs.operations.isEmpty)
     }
 
+    /// Mole 1.71 ends a non-interactive dry run with exit 4 ("the list above
+    /// is the plan"), which dig used to report as a failure.
+    @Test("uninstall preview succeeds and changes nothing")
+    func uninstallPreview() async throws {
+        let client = try client
+        let apps = try await client.appInventory()
+        let app = try #require(apps.first { !$0.isHomebrew } ?? apps.first)
+
+        let preview = try await client.uninstallPreview(app)
+        #expect(preview.contains("Files to be removed") || preview.contains("DRY RUN"))
+        #expect(FileManager.default.fileExists(atPath: app.path), "a preview removed the app")
+    }
+
+    @Test("the uninstall handed to Terminal is exactly Mole's command")
+    func uninstallArguments() {
+        var app = AppInventoryItem()
+        app.name = "Local Send"; app.uninstallName = "localsend"
+        #expect(MoleClient.uninstallArguments(app) == ["uninstall", "localsend"])
+        #expect(MoleClient.uninstallArguments(app, permanent: true) == ["uninstall", "localsend", "--permanent"])
+        app.uninstallName = ""
+        #expect(MoleClient.uninstallArguments(app) == ["uninstall", "Local Send"])
+    }
+
     // "a cancelled run does not leak a process" lived here and asserted
     // `#expect(Bool(true))`, so it could not fail. ProcessTreeTests replaces it
     // with a grandchild that must actually die.

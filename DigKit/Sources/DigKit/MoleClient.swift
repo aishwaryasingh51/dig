@@ -91,18 +91,34 @@ public struct MoleClient: Sendable {
         return CleanListParser.parse(text)
     }
 
-    // MARK: - Mutating
+    // MARK: - Uninstall
 
-    /// Uninstalls one app.
+    /// What removing one app would delete, as Mole describes it. Nothing is
+    /// removed.
     ///
-    /// Passing the app name skips Mole's interactive selector, leaving only a
-    /// `Proceed with uninstallation? [y/N]` prompt, which reads plain stdin.
-    @discardableResult
-    public func uninstall(_ item: AppInventoryItem, dryRun: Bool) async throws -> MoleOutput {
+    /// Passing the app name skips Mole's interactive selector. Mole 1.71 ends a
+    /// non-interactive dry run with exit 4 — "the list above is the plan" — so
+    /// that counts as success here.
+    public func uninstallPreview(_ item: AppInventoryItem) async throws -> String {
+        let output = try await MoleProcess.run(
+            invocation(Self.uninstallArguments(item) + ["--dry-run"])
+        )
+        guard output.exitCode == 0 || output.exitCode == 4 else {
+            throw MoleError.commandFailed(exitCode: output.exitCode, stderr: output.stderr)
+        }
+        return output.stdoutText
+    }
+
+    /// The real uninstall, to run in Terminal via ``TerminalHandoff``.
+    ///
+    /// dig cannot run this itself: since 1.71 Mole refuses to confirm an
+    /// uninstall without a real terminal ("Only a real terminal may answer"),
+    /// so that nobody's script confirms a removal nobody reviewed. Piping
+    /// `"y\n"`, which worked on 1.48, now removes nothing. The user confirms in
+    /// Terminal, against the same list dig previewed.
+    public static func uninstallArguments(_ item: AppInventoryItem, permanent: Bool = false) -> [String] {
         let name = item.uninstallName.isEmpty ? item.name : item.uninstallName
-        var args = ["uninstall", name]
-        if dryRun { args.append("--dry-run") }
-        return try await MoleProcess.runChecked(invocation(args, stdin: "y\n"))
+        return ["uninstall", name] + (permanent ? ["--permanent"] : [])
     }
 }
 

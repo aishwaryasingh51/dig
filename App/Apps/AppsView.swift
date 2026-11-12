@@ -153,32 +153,48 @@ private struct RemovalSheet: View {
                 .padding(10)
                 .digCard(cornerRadius: 10)
 
-                Text("Mole moves the app and these leftovers to the Trash, so you can put them back until you empty it. Anything Mole cannot move is left in place and reported.")
+                Toggle(isOn: Binding(get: { model.permanentDelete }, set: { model.permanentDelete = $0 })) {
+                    Text("Delete permanently instead of moving to the Trash")
+                }
+                .toggleStyle(.checkbox)
+
+                Text(model.permanentDelete
+                     ? "Mole will delete these outright. They cannot be put back."
+                     : "Mole moves the app and these files to the Trash, so you can put them back until you empty it. Personal data listed as kept stays where it is.")
                     .font(.caption)
-                    .foregroundStyle(Color.digTextSecondary)
+                    .foregroundStyle(model.permanentDelete ? Color.digRust : Color.digTextSecondary)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Mole asks for the final confirmation in Terminal and won’t take it from another app. dig will open Terminal running:")
+                        .font(.caption)
+                        .foregroundStyle(Color.digTextSecondary)
+                    if let line = model.handoffLine {
+                        Text(line)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(Color.digText)
+                            .textSelection(.enabled)
+                    }
+                }
 
                 HStack {
                     Button("Cancel") { model.cancelRemoval() }
                         .buttonStyle(.glass)
                         .keyboardShortcut(.cancelAction)
                     Spacer()
-                    Button("Move to Trash") { model.confirmRemoval() }
+                    Button("Continue in Terminal…") { model.confirmRemoval() }
                         .buttonStyle(.glassProminent)
                         .tint(.digRust)
                 }
 
-            case .removing:
-                header("Removing…")
-                ProgressView().frame(maxWidth: .infinity)
-
-            case .removed(let name):
-                header("\(name) removed")
-                Text("Check History for exactly what went.")
+            case .handedOff(let name):
+                header("Finish in Terminal")
+                Text("Terminal is showing Mole’s confirmation for \(name). Press Enter there to remove it, or Esc to cancel. When you’re done, come back and dig will refresh the list.")
                     .font(.callout)
                     .foregroundStyle(Color.digTextSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Spacer()
-                    Button("Done") { model.cancelRemoval() }
+                    Button("Done") { Task { await model.returnedFromTerminal() } }
                         .buttonStyle(.glassProminent)
                         .tint(.digClay)
                 }

@@ -260,8 +260,18 @@ for a clean, until the whitelist is restored — before replying.
 - **`analyze` needs its flag before the path.** `mo analyze --json ~/Documents`
   works. `mo analyze ~/Documents --json` prints nothing — Go's `flag` package
   stops parsing at the first non-flag argument.
-- **`uninstall`'s `[y/N]` reads plain stdin**, not `/dev/tty`, so writing
-  `"y\n"` drives it. Verified in `bin/uninstall.sh`.
+- **`uninstall` refuses to confirm without a real terminal** (Mole 1.71+): "a
+  script or agent could confirm an uninstall nobody reviewed. Only a real
+  terminal may answer." Piping `"y\n"` (which worked on 1.48) removes nothing.
+  dig previews with `--dry-run` — which exits **4** on success — then hands the
+  real command to Terminal via `TerminalHandoff`. Do not fake a TTY to get
+  round this; it is a deliberate upstream safeguard.
+- **Commands needing a person or `sudo` go through `TerminalHandoff`**, which
+  writes a `.command` script (no Automation permission needed) that prints the
+  exact command line before running it.
+- **`MoleCompatibility.testedSeries`** lists the Mole releases dig is verified
+  against; `MoleCompatibilityTests` fails when the installed CLI moves outside
+  it — re-run the live suites and re-audit before widening it.
 - **`purge` and `installer` are TUI-locked** — paginated menus on `/dev/tty`,
   no `--json`, no `--yes`. dig enumerates them via `--dry-run` and does its own
   deletion. These are the only places dig deletes.
