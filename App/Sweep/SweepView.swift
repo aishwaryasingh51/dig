@@ -5,6 +5,7 @@ import DigKit
 struct SweepView: View {
     @State private var model: SweepModel
     @State private var confirming = false
+    @State private var editingFolders = false
 
     init(model: SweepModel) {
         _model = State(initialValue: model)
@@ -34,6 +35,26 @@ struct SweepView: View {
         .background(Color.digBackground)
         .navigationTitle(model.kind.title)
         .task { await model.loadLocations() }
+        .toolbar {
+            if model.kind == .artifacts {
+                ToolbarItem {
+                    Toggle(isOn: Binding(get: { model.includeEmpty }, set: { model.includeEmpty = $0 })) {
+                        Label("Include empty", systemImage: "circle.dashed")
+                    }
+                    .help("Also list zero-size build folders (mo purge --include-empty)")
+                }
+                ToolbarItem {
+                    Button { editingFolders = true } label: {
+                        Label("Folders", systemImage: "folder.badge.gearshape")
+                    }
+                    .help("Choose which folders Mole searches for projects (mo purge --paths)")
+                    .disabled(model.phase == .scanning || model.phase == .removing)
+                }
+            }
+        }
+        .sheet(isPresented: $editingFolders) {
+            PurgeFoldersSheet(model: model)
+        }
         .alert(isPresented: doneAlert) { doneAlertContent }
         .confirmationDialog(
             "Move \(model.selectedCandidates.count) \(model.selectedCandidates.count == 1 ? "item" : "items") (\(ByteString.format(model.selectedBytes))) to the Trash?",
@@ -99,7 +120,8 @@ struct SweepView: View {
             Spacer(minLength: 8)
 
             VStack(alignment: .trailing, spacing: 1) {
-                Text("\(model.selectedCandidates.count) of \(model.candidates.count) selected")
+                Text("\(model.selectedCandidates.count) of \(model.candidates.count) selected"
+                     + (model.hiddenEmptyCount > 0 ? " · \(model.hiddenEmptyCount) empty hidden" : ""))
                     .font(.callout)
                     .foregroundStyle(Color.digText)
                 Text("\(ByteString.format(model.selectedBytes)) of \(ByteString.format(model.totalBytes))")
@@ -287,5 +309,117 @@ private struct Failure: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(24)
+    }
+}
+
+/// `mo purge --paths`: the folders Mole searches for projects. Saved through
+/// Mole's own `write_purge_config`, so the file stays one Mole's editor reads.
+private struct PurgeFoldersSheet: View {
+    let model: SweepModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var folders: [String] = []
+    @State private var loaded = false
+    @State private var saving = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Folders Purge searches")
+                .font(.headline)
+                .foregroundStyle(Color.digText)
+                .accessibilityAddTraits(.isHeader)
+            Text("Mole looks inside these for projects and their build folders. With none chosen, Mole uses its own defaults.")
+                .font(.callout)
+                .foregroundStyle(Color.digTextSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if let error = model.folderError {
+                Text(error).font(.callout).foregroundStyle(Color.digRust)
+            }
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    if folders.isEmpty {
+                        Text("Using Mole’s defaults:")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Color.digTextSecondary)
+                        ForEach(model.folderConfig?.defaults ?? [], id: \.self) { folder in
+                            Text(folder)
+                                .font(.callout.monospaced())
+                                .foregroundStyle(Color.digTextSecondary)
+                        }
+                    } else {
+                        ForEach(folders, id: \.self) { folder in
+                            HStack {
+                                Text(folder)
+                                    .font(.callout.monospaced())
+                                    .foregroundStyle(Color.digText)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                Spacer()
+                                Button {
+                                    folders.removeAll { $0 == folder }
+                                } label: {
+                                    Image(systemName: "minus.circle")
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Remove \(folder)")
+                            }
+                            .padding(.vertical, 3)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(10)
+            }
+            .frame(height: 220)
+            .digCard(cornerRadius: 10)
+
+            HStack {
+                Button("Add Folder…") { addFolder() }
+                    .buttonStyle(.glass)
+                Button("Use Mole’s Defaults") { folders = [] }
+                    .buttonStyle(.glass)
+                    .disabled(folders.isEmpty)
+                Spacer()
+                Button("Cancel") { dismiss() }
+                    .buttonStyle(.glass)
+                    .keyboardShortcut(.cancelAction)
+                Button("Save") {
+                    saving = true
+                    Task {
+                        if await model.saveFolders(folders) { dismiss() }
+                        saving = false
+                    }
+                }
+                .buttonStyle(.glassProminent)
+                .tint(.digClay)
+                .keyboardShortcut(.defaultAction)
+                .disabled(!loaded || saving || folders == (model.folderConfig?.folders ?? []))
+            }
+        }
+        .padding(20)
+        .frame(width: 560)
+        .background(Color.digBackground)
+        .task {
+            await model.loadFolders()
+            folders = model.folderConfig?.folders ?? []
+            loaded = true
+        }
+    }
+
+    private func addFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Add"
+        guard panel.runModal() == .OK else { return }
+        let home = NSHomeDirectory()
+        for url in panel.urls {
+            var path = url.path(percentEncoded: false)
+            if path.count > 1, path.hasSuffix("/") { path.removeLast() }
+            if path == home || path.hasPrefix(home + "/") { path = "~" + path.dropFirst(home.count) }
+            if !folders.contains(path) { folders.append(path) }
+        }
     }
 }

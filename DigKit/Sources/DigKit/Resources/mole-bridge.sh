@@ -42,7 +42,18 @@ export NO_COLOR=1
 # writing config). dig surfaces its own progress, and a stray line here would
 # end up parsed as a candidate.
 source "$LIBEXEC/lib/core/common.sh" >/dev/null 2>&1
-source "$LIBEXEC/lib/clean/project.sh" >/dev/null 2>&1
+
+# Mole's purge library, loaded only by purge commands — as Mole itself does.
+# Loading it with no purge_paths file runs project discovery and *writes* that
+# file, a side effect a whitelist or installer call must not have. Sourced at
+# top level, not inside a function: its `declare -a` arrays would otherwise be
+# local to that function and vanish.
+case "$COMMAND" in
+    targets|purge-scan|purge-folders-load|purge-folders-save)
+        source "$LIBEXEC/lib/clean/project.sh" >/dev/null 2>&1 ;;
+    scan-paths)
+        [ "${3:-}" = purge ] && source "$LIBEXEC/lib/clean/project.sh" >/dev/null 2>&1 ;;
+esac
 
 # Mole registers temp files as it works and expects its dispatcher to remove
 # them on exit; without this every bridge call leaked a mole.registry.<pid>.
@@ -159,7 +170,7 @@ scan-paths)
     # (or Mole's discovered defaults); installers use Mole's fixed list.
     case "${3:-}" in
         purge)
-            load_purge_config >/dev/null 2>&1
+                    load_purge_config >/dev/null 2>&1
             for p in "${PURGE_SEARCH_PATHS[@]}"; do contract_home "$p"; done
             ;;
         installers)
@@ -169,6 +180,42 @@ scan-paths)
             ;;
         *) echo "scan-paths needs purge or installers" >&2; exit 2 ;;
     esac
+    ;;
+
+purge-folders-load)
+    # Line 1: "custom" when purge_paths has active lines, else "default".
+    # Then the configured folders, then "--defaults--", then Mole's defaults.
+    # Read with Mole's own reader so ~, case and duplicates resolve as it does.
+    configured=()
+    if [ -f "$PURGE_CONFIG_FILE" ]; then
+        while IFS= read -r line; do
+            [ -n "$line" ] && configured+=("$line")
+        done < <(mole_purge_read_paths_config "$PURGE_CONFIG_FILE" 2>/dev/null)
+    fi
+    if [ ${#configured[@]} -gt 0 ]; then echo custom; else echo default; fi
+    for p in "${configured[@]+"${configured[@]}"}"; do contract_home "$p"; done
+    echo "--defaults--"
+    for p in "${DEFAULT_PURGE_SEARCH_PATHS[@]}"; do contract_home "$p"; done
+    ;;
+
+purge-folders-save)
+    # NUL-separated folders on stdin, written by Mole's write_purge_config with
+    # the header Mole's own editor template uses. No folders = Mole's defaults
+    # ("Delete all paths to use defaults").
+    folders=()
+    while IFS= read -r -d '' folder; do
+        [ -n "$folder" ] && folders+=("$folder")
+    done
+    header="# Mole Purge Paths - Directories to scan for project artifacts
+# Add one path per line (supports ~ for home directory)
+# Delete all paths to use defaults
+"
+    if [ ${#folders[@]} -gt 0 ]; then
+        write_purge_config "$header" "${folders[@]}" || { echo "could not write purge_paths" >&2; exit 4; }
+    else
+        write_purge_config "$header" || { echo "could not write purge_paths" >&2; exit 4; }
+    fi
+    echo saved
     ;;
 
 whitelist-items|whitelist-load|whitelist-save|whitelist-safety)

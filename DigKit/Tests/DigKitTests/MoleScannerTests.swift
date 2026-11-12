@@ -221,5 +221,63 @@ struct MoleScannerTests {
         #expect(installers.contains("~/Downloads"))
         #expect(installers.count > 3)
     }
+
+    // MARK: - Purge folders (`mo purge --paths`)
+
+    private func purgeHome() throws -> URL {
+        let home = FileManager.default.temporaryDirectory.appending(path: "dig-pp-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: home.appending(path: ".config/mole"), withIntermediateDirectories: true)
+        return home
+    }
+
+    @Test("purge folders round-trip through Mole's own writer, in ~ form")
+    func purgeFoldersRoundTrip() async throws {
+        let source = try #require(MoleLocator().locate())
+        let home = try purgeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        for dir in ["Code/a", "Work b"] {
+            try FileManager.default.createDirectory(at: home.appending(path: dir), withIntermediateDirectories: true)
+        }
+        let scanner = MoleScanner(executable: source.executable, home: home)
+        let chosen = [home.appending(path: "Code/a").path(percentEncoded: false), "~/Work b"]
+
+        try await scanner.savePurgeFolders(chosen)
+        let config = try await scanner.purgeFolders()
+        #expect(config.isCustom)
+        #expect(config.folders == ["~/Code/a", "~/Work b"])
+        let text = try String(contentsOf: home.appending(path: ".config/mole/purge_paths"), encoding: .utf8)
+        #expect(text.hasPrefix("# Mole Purge Paths"), "Mole's own header, so mo purge --paths still recognises it")
+    }
+
+    @Test("saving no folders means Mole's defaults, as Mole's own editor does")
+    func purgeFoldersReset() async throws {
+        let source = try #require(MoleLocator().locate())
+        let home = try purgeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let scanner = MoleScanner(executable: source.executable, home: home)
+
+        try await scanner.savePurgeFolders([])
+        let config = try await scanner.purgeFolders()
+        #expect(!config.isCustom)
+        #expect(config.folders.isEmpty)
+        #expect(!config.defaults.isEmpty)
+    }
+
+    /// Mole runs project discovery — and writes `purge_paths` — whenever its
+    /// purge library loads with no file present. Only purge commands load it;
+    /// dig's whitelist and installer calls must not have that side effect.
+    @Test("non-purge bridge calls leave purge_paths alone")
+    func noPurgeSideEffects() async throws {
+        let source = try #require(MoleLocator().locate())
+        let home = try purgeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let scanner = MoleScanner(executable: source.executable, home: home)
+
+        _ = try await MoleWhitelist(executable: source.executable, home: home).saved(.clean)
+        _ = try await scanner.scan(.installers)
+        #expect(!FileManager.default.fileExists(
+            atPath: home.appending(path: ".config/mole/purge_paths").path(percentEncoded: false)
+        ))
+    }
 }
 

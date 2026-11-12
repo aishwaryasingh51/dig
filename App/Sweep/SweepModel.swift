@@ -56,7 +56,18 @@ final class SweepModel {
 
     let kind: Kind
     private(set) var phase: Phase = .idle
-    private(set) var candidates: [ScanCandidate] = []
+    /// Everything the scan found; ``candidates`` is what is shown.
+    private(set) var found: [ScanCandidate] = []
+    /// `mo purge --include-empty`: Mole leaves zero-size artifacts out unless
+    /// asked, and so does dig.
+    var includeEmpty = false
+
+    var candidates: [ScanCandidate] {
+        guard kind == .artifacts, !includeEmpty else { return found }
+        return found.filter { $0.bytes > 0 }
+    }
+
+    var hiddenEmptyCount: Int { kind == .artifacts && !includeEmpty ? found.count { $0.bytes == 0 } : 0 }
     private(set) var selected: Set<String> = []
     /// Where Mole will look, read from Mole — shown so nobody has to guess.
     private(set) var locations: [String] = []
@@ -92,8 +103,38 @@ final class SweepModel {
     func selectAll() { selected = Set(candidates.map(\.path)) }
     func selectNone() { selected.removeAll() }
 
-    func loadLocations() async {
-        guard locations.isEmpty else { return }
+    // MARK: - Purge folders
+
+    private(set) var folderConfig: MoleScanner.PurgeFolderConfig?
+    private(set) var folderError: String?
+
+    func loadFolders() async {
+        folderError = nil
+        do { folderConfig = try await scanner.purgeFolders() }
+        catch { folderError = ErrorText.describe(error) }
+    }
+
+    /// Saves through Mole's own writer; an empty list means Mole's defaults.
+    /// A previous scan no longer matches, so it is dropped.
+    func saveFolders(_ folders: [String]) async -> Bool {
+        folderError = nil
+        do {
+            try await scanner.savePurgeFolders(folders)
+            locations = []
+            await loadLocations()
+            await loadFolders()
+            found = []
+            selected = []
+            phase = .idle
+            return true
+        } catch {
+            folderError = ErrorText.describe(error)
+            return false
+        }
+    }
+
+    func loadLocations(force: Bool = false) async {
+        guard locations.isEmpty || force else { return }
         locations = (try? await scanner.searchLocations(kind == .artifacts ? .artifacts : .installers)) ?? []
     }
 
@@ -101,7 +142,7 @@ final class SweepModel {
         phase = .scanning
         selected = []
         do {
-            candidates = try await scanner.scan(kind == .artifacts ? .artifacts : .installers)
+            found = try await scanner.scan(kind == .artifacts ? .artifacts : .installers)
             phase = .ready
         } catch {
             phase = .failed(ErrorText.describe(error))
@@ -121,7 +162,7 @@ final class SweepModel {
             // Trash mode: Mole's safe_remove validates the path, honours the
             // whitelist and logs the removal to its own history.
             let outcome = try await scanner.remove(batch, mode: .trash)
-            candidates.removeAll { candidate in
+            found.removeAll { candidate in
                 outcome.removed.contains { $0.path == candidate.path }
             }
             selected = Set(outcome.failed.map(\.path))

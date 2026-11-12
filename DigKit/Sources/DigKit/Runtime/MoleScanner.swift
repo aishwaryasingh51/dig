@@ -136,6 +136,31 @@ public struct MoleScanner: Sendable {
             .split(separator: "\n").map(String.init).filter { !$0.isEmpty }
     }
 
+    // MARK: - Purge folders (`mo purge --paths`)
+
+    /// The folders Purge searches, as `~/.config/mole/purge_paths` holds them.
+    public struct PurgeFolderConfig: Sendable, Equatable {
+        /// True when the user has chosen folders; false means Mole's defaults.
+        public let isCustom: Bool
+        public let folders: [String]
+        /// Mole's own default list, used when `folders` is empty.
+        public let defaults: [String]
+    }
+
+    public func purgeFolders() async throws -> PurgeFolderConfig {
+        let lines = try await run("purge-folders-load").split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let split = lines.firstIndex(of: "--defaults--") ?? lines.endIndex
+        let configured = lines.dropFirst().prefix(upTo: split).filter { !$0.isEmpty }
+        let defaults = lines[min(split + 1, lines.endIndex)...].filter { !$0.isEmpty }
+        return PurgeFolderConfig(isCustom: lines.first == "custom", folders: Array(configured), defaults: Array(defaults))
+    }
+
+    /// Replaces the folder list through Mole's `write_purge_config`. An empty
+    /// list returns Purge to Mole's defaults.
+    public func savePurgeFolders(_ folders: [String]) async throws {
+        try await run("purge-folders-save", stdin: folders.isEmpty ? "" : folders.joined(separator: "\0") + "\0")
+    }
+
     public func scan(_ kind: Kind) async throws -> [ScanCandidate] {
         let output = try await run(kind.bridgeCommand)
         // NUL-separated records, because a path can contain a newline.
@@ -205,10 +230,12 @@ public struct MoleScanner: Sendable {
         try await run(arguments, stdin: stdin)
     }
 
+    @discardableResult
     private func run(_ arguments: String..., stdin: String? = nil) async throws -> String {
         try await run(arguments, stdin: stdin)
     }
 
+    @discardableResult
     private func run(_ arguments: [String], stdin: String? = nil) async throws -> String {
         guard let libexec = locateLibexec() else { throw ScannerError.libexecNotFound }
         guard let bridge = Self.bridgeURL else { throw ScannerError.bridgeMissing }
