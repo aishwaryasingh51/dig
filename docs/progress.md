@@ -252,6 +252,7 @@ comment at the relevant code.
 | `get_dir_size_kb` returns 0 for regular files — installers need `du` | `mole-bridge.sh` |
 | Whitelist patterns are stored as `~/…`; the picker's literal `$HOME` matches nothing, and `clean.sh` expands `~`, `$HOME` and `${HOME}` on read | `MoleWhitelist` |
 | `uninstall --whitelist` does not exist — Mole errors and points at clean/optimize | parity matrix |
+| Creating `~/.config/mole/whitelist` switches off Mole's defaults (replacement semantics); a file holding only dig's block exposed `ms-playwright*`/`Cypress*` caches 🔬 | `WhitelistManager` baseline |
 | In bash, `${v/#pat/\~}` emits a literal backslash-tilde; hold the `~` in a variable | `mole-bridge.sh` |
 
 ---

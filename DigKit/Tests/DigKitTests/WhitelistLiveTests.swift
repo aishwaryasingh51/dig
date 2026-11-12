@@ -33,12 +33,15 @@ struct WhitelistLiveTests {
 
         static let protectedName = "DigProtectedFixture"
         static let controlName = "DigControlFixture"
+        /// Matches Mole's *default* pattern `~/Library/Caches/ms-playwright*`, so it
+        /// is protected only while no whitelist file exists.
+        static let defaultProtectedName = "ms-playwrightDigFixture"
 
         init(executable: URL) throws {
             root = FileManager.default.temporaryDirectory
                 .appending(path: "dig-live-\(UUID().uuidString)")
 
-            for name in [Self.protectedName, Self.controlName] {
+            for name in [Self.protectedName, Self.controlName, Self.defaultProtectedName] {
                 let dir = root.appending(path: "Library/Caches/\(name)")
                 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
                 try Data(repeating: 0x5A, count: 600_000)
@@ -111,5 +114,36 @@ struct WhitelistLiveTests {
             after.contains { $0.contains(FakeHome.protectedName) },
             "the path should be cleanable again once dig restores the whitelist"
         )
+    }
+
+    /// Mole treats an existing whitelist file as the *complete* set, replacing
+    /// its built-in defaults. dig's temporary block must therefore carry the
+    /// effective set with it, or a selective clean silently strips Ollama
+    /// models, Gradle and JetBrains caches of the protection they had a moment
+    /// earlier in the preview.
+    @Test("Mole's default protections survive dig's temporary block")
+    func defaultsSurviveManagedBlock() async throws {
+        let home = try makeHome()
+        let before = try await home.client.cleanPreview().allCandidates.map(\.path)
+        #expect(!before.contains { $0.contains(FakeHome.defaultProtectedName) },
+                "precondition: Mole's default pattern protects it")
+
+        let baseline = try await MoleWhitelist(
+            executable: home.client.executable, home: home.root
+        ).saved(.clean)
+        let during = try await home.manager.withProtectedPaths(
+            [home.protectedPath], baseline: baseline
+        ) {
+            try await home.client.cleanPreview().allCandidates.map(\.path)
+        }
+
+        #expect(!during.contains { $0.contains(FakeHome.protectedName) })
+        #expect(
+            !during.contains { $0.contains(FakeHome.defaultProtectedName) },
+            "dig's block replaced Mole's defaults — a default-protected cache became cleanable"
+        )
+        #expect(!FileManager.default.fileExists(
+            atPath: home.root.appending(path: ".config/mole/whitelist").path(percentEncoded: false)
+        ), "no whitelist existed before, so none may remain after")
     }
 }

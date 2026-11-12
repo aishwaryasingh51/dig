@@ -58,11 +58,25 @@ public struct WhitelistManager: Sendable {
     /// `isolation` makes the body run in the caller's actor context rather than
     /// hopping out of it, so a `@MainActor` model can pass a closure that
     /// touches its own state without it having to be `Sendable`.
+    ///
+    /// - Parameter baseline: Mole's *effective* whitelist, from
+    ///   ``MoleWhitelist/saved(_:)``. Written above the managed block when the
+    ///   user has no whitelist file. This is not optional in spirit: Mole treats
+    ///   an existing file as the complete set and drops its built-in defaults
+    ///   (Ollama models, Gradle and JetBrains caches…), so creating the file
+    ///   with only dig's block would expose everything those defaults protect.
+    ///   When the file already exists it *is* the effective set, and the
+    ///   baseline is ignored.
+    ///
+    /// With no paths to protect, the whitelist is not touched at all.
     public func withProtectedPaths<T>(
         _ paths: [String],
+        baseline: [String] = [],
         isolation: isolated (any Actor)? = #isolation,
         _ body: () async throws -> T
     ) async throws -> T {
+        guard !paths.isEmpty else { return try await body() }
+
         let session = Session(
             id: UUID().uuidString,
             whitelistPath: whitelistURL.path(percentEncoded: false),
@@ -73,7 +87,15 @@ public struct WhitelistManager: Sendable {
             startedAt: Date()
         )
 
-        try begin(session: session, protecting: paths)
+        do {
+            try begin(session: session, protecting: paths, baseline: baseline)
+        } catch {
+            // A begin that failed partway may have left a sentinel or a half
+            // state behind; undo it now rather than at next launch, or the
+            // whitelist editor stays locked until then.
+            try? end(session: session)
+            throw error
+        }
         do {
             let result = try await body()
             try end(session: session)
@@ -121,7 +143,7 @@ public struct WhitelistManager: Sendable {
     /// session — applying the block and sentinel with no restore, which is the
     /// on-disk state a crash leaves. Throwing inside `withProtectedPaths` would
     /// not reproduce it, because that path restores by design.
-    func begin(session: Session, protecting paths: [String]) throws {
+    func begin(session: Session, protecting paths: [String], baseline: [String] = []) throws {
         try FileManager.default.createDirectory(
             at: stateDirectory, withIntermediateDirectories: true
         )
@@ -135,7 +157,13 @@ public struct WhitelistManager: Sendable {
         try Data(original.utf8).write(to: backupURL, options: .atomic)
         try JSONEncoder().encode(session).write(to: sentinelURL, options: .atomic)
 
-        try Data(Self.compose(original: original, protecting: paths).utf8)
+        // No file means Mole's defaults are in force. Carry them into the
+        // file being created, or creating it would switch them off.
+        let base = session.originalExisted
+            ? original
+            : Self.baselineText(baseline)
+
+        try Data(Self.compose(original: base, protecting: paths).utf8)
             .write(to: whitelistURL, options: .atomic)
     }
 
@@ -145,9 +173,14 @@ public struct WhitelistManager: Sendable {
     }
 
     private func restoreFromBackup(session: Session) throws {
-        let backup = (try? Data(contentsOf: backupURL)) ?? Data()
-
         if session.originalExisted {
+            // A missing backup must never become an empty file written over
+            // the user's own: that is exactly the loss this type exists to
+            // prevent. Strip dig's block instead and keep everything else.
+            guard let backup = try? Data(contentsOf: backupURL) else {
+                try stripManagedBlock()
+                return
+            }
             try backup.write(to: whitelistURL, options: .atomic)
         } else {
             // The user had no whitelist before dig ran. Leaving an empty file
@@ -187,6 +220,12 @@ public struct WhitelistManager: Sendable {
         }
         out += endMarker + "\n"
         return out
+    }
+
+    static func baselineText(_ patterns: [String]) -> String {
+        guard !patterns.isEmpty else { return "" }
+        return "# Mole's effective protections, carried by dig while it cleans\n"
+            + patterns.joined(separator: "\n") + "\n"
     }
 
     static func removingManagedBlock(from text: String) -> String {

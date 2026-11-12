@@ -116,7 +116,14 @@ final class CleanReviewModel {
         phase = .cleaning
 
         do {
-            try await whitelist.withProtectedPaths(Array(protectedPaths)) {
+            // Mole's effective protections, defaults included. Read before the
+            // block goes in, and fail closed: cleaning without them would
+            // switch off every default the preview was computed with.
+            let baseline = protectedPaths.isEmpty
+                ? []
+                : try await MoleWhitelist(executable: client.executable, home: client.home)
+                    .saved(.clean)
+            try await whitelist.withProtectedPaths(Array(protectedPaths), baseline: baseline) {
                 try await MoleProcess.runChecked(cleanInvocation())
             }
             phase = .finished(reclaimed: reclaiming, items: count)

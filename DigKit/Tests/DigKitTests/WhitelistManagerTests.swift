@@ -253,4 +253,59 @@ struct WhitelistManagerTests {
         )
         try manager.begin(session: session, protecting: paths)
     }
+
+    // MARK: - Replacement semantics
+
+    @Test("protecting nothing leaves the whitelist untouched, and creates none")
+    func emptyProtectionIsANoOp() async throws {
+        let sandbox = try Sandbox()
+        var sawFile = true
+        try await sandbox.manager.withProtectedPaths([], baseline: ["/x"]) {
+            sawFile = sandbox.whitelistExists
+        }
+        #expect(!sawFile, "creating a file would switch off Mole's defaults")
+        #expect(!sandbox.whitelistExists)
+    }
+
+    @Test("with no file, the baseline is carried above dig's block, then removed")
+    func baselineWrittenWhenNoFileExisted() async throws {
+        let sandbox = try Sandbox()
+        var during = ""
+        try await sandbox.manager.withProtectedPaths(
+            ["/p/Keep"], baseline: ["~/Library/Caches/ms-playwright*", "FINDER_METADATA"]
+        ) {
+            during = sandbox.readWhitelist() ?? ""
+        }
+        #expect(during.contains("~/Library/Caches/ms-playwright*\nFINDER_METADATA\n"))
+        #expect(during.contains("/p/Keep"))
+        #expect(!sandbox.whitelistExists)
+    }
+
+    @Test("an existing file is the effective set, so the baseline is ignored")
+    func baselineIgnoredWhenFileExists() async throws {
+        let sandbox = try Sandbox()
+        try sandbox.writeWhitelist("/mine\n")
+        var during = ""
+        try await sandbox.manager.withProtectedPaths(["/p/Keep"], baseline: ["/defaults"]) {
+            during = sandbox.readWhitelist() ?? ""
+        }
+        #expect(!during.contains("/defaults"))
+        #expect(sandbox.readWhitelist() == "/mine\n")
+    }
+
+    @Test("a missing backup never becomes an empty file over the user's own")
+    func missingBackupStripsInsteadOfBlanking() throws {
+        let sandbox = try Sandbox()
+        try sandbox.writeWhitelist("/mine\n")
+        let session = WhitelistManager.Session(
+            id: "s", whitelistPath: sandbox.whitelist.path(percentEncoded: false),
+            backupPath: "", originalExisted: true, startedAt: Date()
+        )
+        try sandbox.manager.begin(session: session, protecting: ["/p/Keep"])
+        try FileManager.default.removeItem(at: sandbox.state.appending(path: "whitelist.backup"))
+
+        try sandbox.manager.recover()
+        #expect(sandbox.readWhitelist() == "/mine\n")
+    }
 }
+
