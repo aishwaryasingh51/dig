@@ -118,6 +118,7 @@ struct HistoryView: View {
             Text("Sessions")
                 .font(.headline)
                 .foregroundStyle(Color.digText)
+                .accessibilityAddTraits(.isHeader)
 
             DigGlassGroup(spacing: 8) {
                 VStack(spacing: 8) {
@@ -126,6 +127,7 @@ struct HistoryView: View {
                             Image(systemName: symbol(for: session.command))
                                 .foregroundStyle(Color.digClay)
                                 .frame(width: 20)
+                                .accessibilityHidden(true)
 
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(session.command.capitalized)
@@ -159,6 +161,7 @@ struct HistoryView: View {
                         .padding(12)
                         .digCard(cornerRadius: 12)
                         .accessibilityElement(children: .combine)
+                        .accessibilityValue(session.isComplete ? "completed" : "interrupted")
                     }
                 }
             }
@@ -171,6 +174,7 @@ struct HistoryView: View {
                 Text("Removed files")
                     .font(.headline)
                     .foregroundStyle(Color.digText)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Text(ByteString.format(model.reclaimedBytes))
                     .font(.callout.monospacedDigit())
@@ -183,6 +187,7 @@ struct HistoryView: View {
                         Image(systemName: deletion.isRecoverable ? "trash" : "xmark.bin")
                             .foregroundStyle(deletion.isRecoverable ? Color.digMoss : Color.digRust)
                             .frame(width: 18)
+                            .accessibilityHidden(true)
                             .help(deletion.isRecoverable
                                   ? "Moved to the Trash — recoverable"
                                   : "Removed permanently")
@@ -265,6 +270,7 @@ private struct NothingYet: View {
             Image(systemName: "clock.arrow.circlepath")
                 .font(.system(size: 42))
                 .foregroundStyle(Color.digNose)
+                .accessibilityHidden(true)
             Text("Nothing removed yet")
                 .font(.headline)
                 .foregroundStyle(Color.digText)
@@ -296,6 +302,7 @@ private struct Failure: View {
             Image(systemName: "exclamationmark.triangle")
                 .font(.system(size: 40))
                 .foregroundStyle(Color.digAmber)
+                .accessibilityHidden(true)
             Text("Could not read the history")
                 .font(.headline)
                 .foregroundStyle(Color.digText)

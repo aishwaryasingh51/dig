@@ -85,6 +85,14 @@ struct MetricTile: View {
     var series: [Double] = []
     var tint: Color = .digClay
 
+    /// Spoken stand-in for the sparkline, which is hidden from VoiceOver.
+    private var trend: String? {
+        guard series.count > 1, let first = series.first, let last = series.last else { return nil }
+        let change = last - first
+        if abs(change) < 0.05 { return "trend steady" }
+        return change > 0 ? "trend rising" : "trend falling"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label(title, systemImage: symbol)
@@ -113,13 +121,20 @@ struct MetricTile: View {
         .digCard()
         .accessibilityElement(children: .combine)
         .accessibilityLabel(title)
-        .accessibilityValue(detail.map { "\(value), \($0)" } ?? value)
+        .accessibilityValue([value, detail, trend].compactMap(\.self).joined(separator: ", "))
     }
 }
 
 /// Per-core load, drawn as columns of soil.
 struct CoreBars: View {
     let perCore: [Double]
+
+    private var summary: String {
+        guard !perCore.isEmpty else { return "no data" }
+        let average = perCore.reduce(0, +) / Double(perCore.count)
+        let busiest = perCore.max() ?? 0
+        return "\(perCore.count) cores, average \(Int(average.rounded())) percent, busiest \(Int(busiest.rounded())) percent"
+    }
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 3) {
@@ -135,7 +150,7 @@ struct CoreBars: View {
         .frame(height: 30)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Per-core load")
-        .accessibilityValue("\(perCore.count) cores")
+        .accessibilityValue(summary)
     }
 }
 
@@ -166,13 +181,14 @@ struct DiskTile: View {
                 }
             }
             .frame(height: 8)
+            .accessibilityHidden(true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .digCard()
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Disk \(disk.mount)")
-        .accessibilityValue("\(ByteString.format(disk.free)) free of \(ByteString.format(disk.total))")
+        .accessibilityValue("\(ByteString.format(disk.free)) free of \(ByteString.format(disk.total)), \(Int(disk.usedPercent.rounded())) percent used")
     }
 }
 
@@ -185,6 +201,7 @@ struct ProcessTable: View {
             Label("Busiest processes", systemImage: "list.bullet.indent")
                 .font(.caption.weight(.medium))
                 .foregroundStyle(Color.digTextSecondary)
+                .accessibilityAddTraits(.isHeader)
 
             ForEach(processes.prefix(5)) { process in
                 HStack(spacing: 12) {
@@ -202,6 +219,7 @@ struct ProcessTable: View {
                         .fill(Color.digLoad(process.cpu / 100).opacity(0.7))
                         .frame(width: max(2, min(60, 60 * process.cpu / 100)), height: 4)
                         .frame(width: 60, alignment: .leading)
+                        .accessibilityHidden(true)
 
                     // One Text, not a number plus a detached "%" — the HStack
                     // spacing between them read as a stray gap. Fixed width so

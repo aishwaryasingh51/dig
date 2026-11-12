@@ -61,6 +61,7 @@ struct AnalyzeView: View {
                 Image(systemName: "chevron.up")
             }
             .buttonStyle(.glass)
+            .accessibilityLabel("Go up one level")
             .disabled(!model.canGoUp)
             .help("Go up one level")
 
@@ -71,6 +72,7 @@ struct AnalyzeView: View {
                             Image(systemName: "chevron.right")
                                 .font(.caption2)
                                 .foregroundStyle(Color.digTextSecondary)
+                                .accessibilityHidden(true)
                         }
                         Button {
                             model.jump(to: index)
@@ -83,6 +85,7 @@ struct AnalyzeView: View {
                                 )
                         }
                         .buttonStyle(.plain)
+                        .accessibilityHint(index == model.trail.count - 1 ? "Current folder" : "Go to this folder")
                     }
                 }
             }
@@ -91,6 +94,7 @@ struct AnalyzeView: View {
 
             if model.phase == .scanning {
                 ProgressView().controlSize(.small)
+                    .accessibilityLabel("Scanning")
             }
             Button("Rescan") { model.rescan() }
                 .buttonStyle(.glass)
@@ -129,7 +133,9 @@ struct AnalyzeView: View {
 
                         // Only label rectangles with room for a legible label.
                         guard inset.width > 74, inset.height > 34 else { continue }
-                        let name = Text(entry.name)
+                        // Directories end in a slash: colour alone must not
+                        // be what tells a folder from a file.
+                        let name = Text(entry.isDir ? entry.name + "/" : entry.name)
                             .font(.caption.weight(.medium))
                             .foregroundStyle(Color.digBone)
                         let size = Text(ByteString.format(entry.size))
@@ -139,6 +145,7 @@ struct AnalyzeView: View {
                         context.draw(size, at: CGPoint(x: inset.minX + 8, y: inset.minY + 30), anchor: .leading)
                     }
                 }
+                .accessibilityHidden(true)
                 .onContinuousHover { phase in
                     switch phase {
                     case .active(let point):
@@ -158,11 +165,26 @@ struct AnalyzeView: View {
                         .contentShape(.rect)
                         .onTapGesture { model.select(entry) }
                         .onTapGesture(count: 2) { model.drill(into: entry) }
+                        .focusable()
+                        .onKeyPress(.space) { model.select(entry); return .handled }
+                        .onKeyPress(.return) {
+                            if entry.isDir { model.drill(into: entry) } else { model.select(entry) }
+                            return .handled
+                        }
+                        .accessibilityElement(children: .ignore)
                         .accessibilityLabel(entry.name)
-                        .accessibilityValue(ByteString.format(entry.size))
-                        .accessibilityHint(entry.isDir ? "Directory. Double tap to open." : "File")
+                        .accessibilityValue(
+                            "\(entry.isDir ? "Folder" : "File"), \(ByteString.format(entry.size))"
+                                + (model.selection?.id == entry.id ? ", selected" : "")
+                        )
+                        .accessibilityHint(entry.isDir ? "Select, or use the Open action to go inside." : "Select")
+                        .accessibilityAddTraits(model.selection?.id == entry.id ? [.isButton, .isSelected] : .isButton)
+                        .accessibilityAction { model.select(entry) }
+                        .accessibilityAction(named: "Open") { if entry.isDir { model.drill(into: entry) } }
                 }
             }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Disk map, largest first")
         }
         .padding(12)
     }
@@ -180,6 +202,9 @@ struct AnalyzeView: View {
     private var footer: some View {
         HStack(spacing: 14) {
             if let selection = model.selection {
+                Image(systemName: selection.isDir ? "folder" : "doc")
+                    .foregroundStyle(Color.digTextSecondary)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(selection.name)
                         .font(.headline)
@@ -190,6 +215,9 @@ struct AnalyzeView: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Selected \(selection.isDir ? "folder" : "file") \(selection.name)")
+                .accessibilityValue(selection.path)
                 Spacer(minLength: 8)
                 Text(ByteString.format(selection.size))
                     .font(.callout.monospacedDigit())
@@ -210,7 +238,7 @@ struct AnalyzeView: View {
                     .font(.callout)
                     .foregroundStyle(Color.digTextSecondary)
                 Spacer(minLength: 8)
-                Text("Click to select · double-click to open")
+                Text("Click to select · double-click to open · Space selects, Return opens")
                     .font(.caption)
                     .foregroundStyle(Color.digTextSecondary)
             }
@@ -239,6 +267,7 @@ private struct IdlePicker: View {
             Image(systemName: "chart.pie")
                 .font(.system(size: 44))
                 .foregroundStyle(Color.digNose)
+                .accessibilityHidden(true)
             Text("See what is taking up room")
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(Color.digText)
@@ -297,6 +326,7 @@ private struct Failure: View {
             Image(systemName: "exclamationmark.triangle")
                 .font(.system(size: 40))
                 .foregroundStyle(Color.digAmber)
+                .accessibilityHidden(true)
             Text("Could not measure that folder")
                 .font(.headline)
                 .foregroundStyle(Color.digText)
@@ -402,6 +432,7 @@ private struct OverviewList: View {
                                     .frame(width: max(4, geo.size.width * Double(entry.size) / Double(biggest)))
                             }
                             .frame(height: 5)
+                            .accessibilityHidden(true)
                             Text(entry.path)
                                 .font(.caption.monospaced())
                                 .foregroundStyle(Color.digTextSecondary)

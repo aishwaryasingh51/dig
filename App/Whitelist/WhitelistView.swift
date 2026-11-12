@@ -142,6 +142,7 @@ struct WhitelistView: View {
             Text(model.mode.title)
                 .font(.headline)
                 .foregroundStyle(Color.digText)
+                .accessibilityAddTraits(.isHeader)
             Text(model.mode.explanation)
                 .font(.callout)
                 .foregroundStyle(Color.digTextSecondary)
@@ -159,6 +160,7 @@ struct WhitelistView: View {
                         Text("You haven’t saved a list yet, so Mole’s defaults are in force — these are what’s ticked. Saving any change makes your saved list the complete set, replacing the defaults.")
                     } icon: {
                         Image(systemName: "info.circle").foregroundStyle(Color.digAmber)
+                            .accessibilityHidden(true)
                     }
                     .font(.callout)
                     .foregroundStyle(Color.digText)
@@ -233,7 +235,8 @@ struct WhitelistView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
         .accessibilityValue(model.isSelected(pattern) ? "protected" : "not protected")
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityAction { model.toggle(pattern) }
     }
 
     /// Mole merges these into every clean whitelist; no save can remove them.
@@ -274,6 +277,7 @@ struct WhitelistView: View {
             Button("Save") { Task { await model.save() } }
                 .buttonStyle(.glassProminent)
                 .tint(.digClay)
+                .keyboardShortcut(.defaultAction)
                 .disabled(!model.isDirty)
         }
         .padding(14)
@@ -293,6 +297,7 @@ struct WhitelistView: View {
             Image(systemName: "lock")
                 .font(.system(size: 38))
                 .foregroundStyle(Color.digAmber)
+                .accessibilityHidden(true)
             Text("A cleanup is running")
                 .font(.headline)
                 .foregroundStyle(Color.digText)
@@ -302,6 +307,7 @@ struct WhitelistView: View {
                 .foregroundStyle(Color.digTextSecondary)
             Button("Close") { dismiss() }
                 .buttonStyle(.glass)
+                .keyboardShortcut(.cancelAction)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(24)
@@ -312,6 +318,7 @@ struct WhitelistView: View {
             Image(systemName: "exclamationmark.triangle")
                 .font(.system(size: 38))
                 .foregroundStyle(Color.digAmber)
+                .accessibilityHidden(true)
             Text("Could not reach Mole's whitelist")
                 .font(.headline)
                 .foregroundStyle(Color.digText)
@@ -322,6 +329,7 @@ struct WhitelistView: View {
                 .frame(maxWidth: 460)
             Button("Try again") { Task { await model.load() } }
                 .buttonStyle(.glass)
+                .keyboardShortcut(.defaultAction)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(24)

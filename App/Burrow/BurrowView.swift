@@ -125,6 +125,7 @@ struct BurrowView: View {
                 Text(status.hardware.model)
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(Color.digText)
+                    .accessibilityAddTraits(.isHeader)
                 Text("\(status.hardware.cpuModel) · \(status.hardware.totalRAM)")
                     .foregroundStyle(Color.digTextSecondary)
                 Text("\(status.hardware.osVersion) · up \(status.uptime) · \(status.procs) processes")
@@ -168,6 +169,7 @@ private struct ConnectingView: View {
     var body: some View {
         VStack(spacing: 14) {
             ProgressView().controlSize(.large)
+                .accessibilityHidden(true)
             Text("Listening to the burrow…")
                 .foregroundStyle(Color.digTextSecondary)
         }
@@ -183,8 +185,10 @@ private struct MonitorFailureView: View {
             Image(systemName: "exclamationmark.triangle")
                 .font(.largeTitle)
                 .foregroundStyle(Color.digAmber)
+                .accessibilityHidden(true)
             Text("dig lost the tunnel")
                 .font(.headline)
+                .accessibilityAddTraits(.isHeader)
                 .foregroundStyle(Color.digText)
             Text(message)
                 .font(.callout)
@@ -194,6 +198,7 @@ private struct MonitorFailureView: View {
             Button("Try again", action: retry)
                 .buttonStyle(.glassProminent)
                 .tint(.digClay)
+                .keyboardShortcut(.defaultAction)
         }
         .padding(28)
     }

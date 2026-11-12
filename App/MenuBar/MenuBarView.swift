@@ -42,6 +42,7 @@ struct MenuBarLabel: View {
                     .font(.system(size: 11, weight: .medium).monospacedDigit())
             }
         }
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("dig")
         .accessibilityValue(
             status.map { "Processor \(Int($0.cpu.usage.rounded())) percent" } ?? "Starting"
@@ -108,9 +109,11 @@ struct MenuBarPanel: View {
                     NSApp.activate()
                 }
                     .buttonStyle(.glass)
+                    .keyboardShortcut(.defaultAction)
                 Spacer()
                 Button("Quit") { NSApplication.shared.terminate(nil) }
                     .buttonStyle(.glass)
+                    .keyboardShortcut("q")
             }
         }
         .padding(16)
@@ -130,6 +133,8 @@ struct MenuBarPanel: View {
                 .font(.callout.monospacedDigit())
                 .foregroundStyle(tint)
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(value)
     }
 }
