@@ -130,7 +130,7 @@ struct WhitelistView: View {
             Group {
                 switch model.phase {
                 case .loading:
-                    LoadingState(title: "Reading Mole’s List")
+                    LoadingState(title: "Reading the List")
                 case .saving:
                     LoadingState(title: "Saving")
                 case .blocked:
@@ -140,7 +140,7 @@ struct WhitelistView: View {
                         Text("dig is holding temporary protections in this same file while it cleans. Editing now would drop them partway through.")
                     }
                 case .failed(let message):
-                    FailureState(title: "Can’t Read Mole’s List", message: message) { Task { await model.load() } }
+                    FailureState(title: "Can’t Read the List", message: message) { Task { await model.load() } }
                 case .ready:
                     form
                 }
@@ -178,8 +178,8 @@ struct WhitelistView: View {
                 Section {
                     Notice(
                         kind: .info,
-                        title: "Mole’s defaults are in force",
-                        message: "You haven’t saved a list yet, so what’s ticked is Mole’s defaults. Saving any change makes your saved list the complete set, replacing the defaults."
+                        title: "The defaults are in force",
+                        message: "You haven’t saved a list yet, so what’s ticked is the defaults. Saving any change makes your saved list the complete set, replacing the defaults."
                     )
                 }
                 .listRowInsets(EdgeInsets())
@@ -205,13 +205,13 @@ struct WhitelistView: View {
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                         }
-                        .help("Mole always protects this, whatever you save.")
-                        .accessibilityValue("always protected by Mole")
+                        .help("Always protected, whatever you save.")
+                        .accessibilityValue("always protected")
                     }
                 } header: {
-                    Text("Always Protected by Mole")
+                    Text("Always Protected")
                 } footer: {
-                    Text("Mole applies these whatever you save.")
+                    Text("These apply whatever you save.")
                 }
             }
             ForEach(model.grouped, id: \.category) { group in

@@ -25,7 +25,7 @@ struct CleanView: View {
                     scanExternal: { volume in Task { await model.scan(externalVolume: volume) } }
                 )
             case .scanning:
-                LoadingState(title: "Scanning", detail: "Mole is listing what it would remove. Nothing is removed yet.")
+                LoadingState(title: "Scanning", detail: "Listing what would be removed. Nothing is removed yet.")
             case .reviewing:
                 review
             case .cleaning:
@@ -34,7 +34,7 @@ struct CleanView: View {
                 ContentUnavailableView {
                     Label("Clean Stopped", systemImage: "stop.circle")
                 } description: {
-                    Text("Mole may have removed some items before it stopped — History shows exactly which. Your whitelist is back to how it was.")
+                    Text("Some items may have been removed before it stopped — History shows exactly which. Your whitelist is back to how it was.")
                 } actions: {
                     Button("Done") { model.reset() }
                 }
@@ -130,7 +130,7 @@ struct CleanView: View {
             Toggle(isOn: Binding(get: { model.showingKeptOnly }, set: { model.showingKeptOnly = $0 })) {
                 Label("Show Only Kept", systemImage: "line.3.horizontal.decrease")
             }
-            .help("Show only the items Mole will leave alone")
+            .help("Show only the items that will be left alone")
             .disabled(model.phase != .reviewing || model.protectedCount == 0)
         }
 
@@ -141,19 +141,19 @@ struct CleanView: View {
                 Button { Task { await model.stop() } } label: {
                     Label("Stop", systemImage: "stop.fill")
                 }
-                .help("Stop Mole partway through")
+                .help("Stop partway through")
             } else {
                 Button { Task { await model.scan() } } label: {
                     Label("Scan Again", systemImage: "arrow.clockwise")
                 }
-                .help("Ask Mole for a fresh preview (⌘R)")
+                .help("Scan again for a fresh preview (⌘R)")
                 .disabled(model.phase == .scanning)
             }
 
             Button { showingWhitelist = true } label: {
                 Label("Protected Paths…", systemImage: "hand.raised")
             }
-            .help("Choose caches Mole should never delete")
+            .help("Choose caches that should never be deleted")
             .disabled(model.phase == .cleaning)
         }
 
@@ -171,12 +171,12 @@ struct CleanView: View {
     /// the Trash — so the dialog says so in plain words rather than implying
     /// the run can be undone.
     private var cleanConfirmationMessage: String {
-        var lines = ["Mole deletes these outright. They don’t go to the Trash and can’t be restored; apps rebuild their caches as they need them."]
+        var lines = ["These are deleted outright. They don’t go to the Trash and can’t be restored; apps rebuild their caches as they need them."]
         if model.protectedCount > 0 {
             lines.append("The \(model.protectedCount) you unticked will be kept.")
         }
         if model.unreadableLineCount > 0 {
-            lines.append("\(model.unreadableLineCount) entries dig couldn’t read will be cleaned as Mole normally would.")
+            lines.append("\(model.unreadableLineCount) entries dig couldn’t read will be cleaned as usual.")
         }
         return lines.joined(separator: "\n\n")
     }
@@ -410,7 +410,7 @@ private struct StatusCell: View {
         if let keeper = model.isKeptIndirectly(candidate) ? model.keeper(of: candidate) : nil {
             Label("Kept with \(URL(filePath: keeper).lastPathComponent)", systemImage: "lock")
                 .foregroundStyle(Color.secondary)
-                .help("Kept because \(keeper) is kept — Mole keeps everything inside a kept folder, and every folder containing one.")
+                .help("Kept because \(keeper) is kept — everything inside a kept folder is kept, and so is every folder containing one.")
         } else if !model.isSelected(candidate) {
             Label("Kept", systemImage: "hand.raised.fill")
                 .foregroundStyle(.green)
@@ -515,7 +515,7 @@ private struct IdleState: View {
         ContentUnavailableView {
             Label("Clean Caches and Logs", systemImage: "sparkles")
         } description: {
-            Text("Mole lists everything it would remove first. You review every item and untick anything you want to keep. Nothing is removed until you confirm, and removed items skip the Trash.")
+            Text("dig lists everything it would remove first. You review every item and untick anything you want to keep. Nothing is removed until you confirm, and removed items skip the Trash.")
         } actions: {
             Button("Scan", action: scan)
                 .buttonStyle(.borderedProminent)
@@ -552,12 +552,12 @@ private struct FinishedState: View {
     /// estimate, labelled as one rather than passed off as the result.
     private var detail: String {
         guard result.isActual, let removed = result.removed else {
-            return "About \(result.items) items, estimated from the preview — Mole didn’t report totals. History has the details."
+            return "About \(result.items) items, estimated from the preview — no totals were reported. History has the details."
         }
         var parts = ["\(removed) removed"]
         if let skipped = result.skipped, skipped > 0 { parts.append("\(skipped) skipped") }
         if let failed = result.failed, failed > 0 { parts.append("\(failed) failed") }
-        return parts.joined(separator: " · ") + ", as reported by Mole. History lists every path."
+        return parts.joined(separator: " · ") + ". History lists every path."
     }
 }
 

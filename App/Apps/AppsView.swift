@@ -1,7 +1,7 @@
 import SwiftUI
 import DigKit
 
-/// Installed applications, with Mole's uninstaller behind a mandatory preview.
+/// Installed applications, with the uninstaller behind a mandatory review.
 struct AppsView: View {
     let client: MoleClient
     @State private var model: AppsModel
@@ -44,7 +44,7 @@ struct AppsView: View {
                 Button("Uninstall…") { if let app = selectedApp { uninstall(app) } }
                     .buttonStyle(.borderedProminent)
                     .disabled(selectedApp == nil)
-                    .help(selectedApp.map { "Preview what removing \($0.name) would delete" } ?? "Select an app to uninstall")
+                    .help(selectedApp.map { "Review what removing \($0.name) would delete" } ?? "Select an app to uninstall")
             }
         }
         .focusedSceneValue(\.sectionActions, [
@@ -95,15 +95,15 @@ struct AppsView: View {
                 }
             }
             .width(min: 180, ideal: 260)
-            // Mole reports only "Homebrew" or a generic "App".
+            // The inventory reports only "Homebrew" or a generic "App".
             TableColumn("Source", value: \.source) { app in
                 Text(app.isHomebrew ? "Homebrew" : "Other")
                     .foregroundStyle(.secondary)
             }
             .width(min: 90, ideal: 120, max: 180)
             TableColumn("Size", value: \.approximateBytes) { app in
-                // Formatted like every other size in dig ("4.25 GB", not
-                // Mole's "4.25GB"); the value is Mole's own.
+                // Formatted like every other size in dig ("4.25 GB", not the
+                // CLI's "4.25GB"); the value is the CLI's own.
                 Text(app.approximateBytes > 0 ? ByteString.format(app.approximateBytes) : app.size)
                     .monospacedDigit()
                     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -137,95 +137,44 @@ struct AppsView: View {
     }
 }
 
-/// The uninstall flow. A preview is not skippable: Mole removes leftovers
-/// scattered well outside the bundle, and this is the only place the person
+/// The uninstall flow. The plan is not skippable: an app's leftovers are
+/// scattered well outside its bundle, and this is the only place the person
 /// sees what those are before agreeing.
 private struct RemovalSheet: View {
-    let model: AppsModel
+    @Bindable var model: AppsModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             switch model.removal {
-            case .previewing:
-                title("Uninstall \(model.selected?.name ?? "App")")
+            case .planning:
+                header(name: model.selected?.name ?? "App", path: model.selected?.path)
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Asking Mole what it would remove…").foregroundStyle(.secondary)
+                    Text("Finding everything that belongs to this app…").foregroundStyle(.secondary)
                 }
-                .frame(maxWidth: .infinity, minHeight: 120)
+                .frame(maxWidth: .infinity, minHeight: 160)
                 buttons { Button("Cancel") { model.cancelRemoval() }.keyboardShortcut(.cancelAction) }
 
-            case .preview(let output):
-                title("Uninstall \(model.selected?.name ?? "App")")
-                Text("Mole would remove these files. Nothing has changed yet.")
-                    .foregroundStyle(.secondary)
-                ScrollView {
-                    Text(output.isEmpty ? "Mole reported nothing to remove." : output)
-                        .font(.callout.monospaced())
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
-                        .padding(10)
-                }
-                .frame(height: 240)
-                .background(.background, in: .rect(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+            case .review(let plan):
+                review(plan)
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Toggle("Delete permanently instead of moving to the Trash", isOn: Binding(
-                        get: { model.permanentDelete }, set: { model.permanentDelete = $0 }
-                    ))
-                    if model.preview.contains("Personal data kept") {
-                        Toggle("Also remove the personal data listed as kept", isOn: Binding(
-                            get: { model.includePersonalData }, set: { model.includePersonalData = $0 }
-                        ))
-                        .help("You can still keep any of it at Mole’s prompt in Terminal.")
-                    }
+            case .removing(let plan):
+                header(name: plan.appName, path: plan.appPath)
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(plan.mode == .trash ? "Moving to the Trash…" : "Deleting…").foregroundStyle(.secondary)
                 }
-                .toggleStyle(.checkbox)
+                .frame(maxWidth: .infinity, minHeight: 160)
 
-                Label {
-                    Text(model.permanentDelete
-                         ? "Mole will delete these outright. They can’t be put back."
-                         : "Mole moves the app and these files to the Trash, so you can put them back until you empty it.")
-                } icon: {
-                    Image(systemName: model.permanentDelete ? "exclamationmark.triangle.fill" : "trash")
-                        .foregroundStyle(model.permanentDelete ? .red : .secondary)
-                }
-                .font(.callout)
-
-                Text("Mole only accepts the final confirmation in Terminal. dig opens Terminal running:")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                if let line = model.handoffLine {
-                    Text(line)
-                        .font(.callout.monospaced())
-                        .textSelection(.enabled)
-                }
-
-                buttons {
-                    Button("Cancel") { model.cancelRemoval() }
-                        .keyboardShortcut(.cancelAction)
-                    Button("Continue in Terminal…") { model.confirmRemoval() }
-                        .buttonStyle(.borderedProminent)
-                        .keyboardShortcut(.defaultAction)
-                }
-
-            case .handedOff(let name):
-                title("Finish in Terminal")
-                Text("Terminal is showing Mole’s confirmation for \(name). Press Return there to remove it, or Escape to cancel. When you’re done, come back and dig refreshes the list.")
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                buttons {
-                    Button("Done") { Task { await model.returnedFromTerminal() } }
-                        .buttonStyle(.borderedProminent)
-                        .keyboardShortcut(.defaultAction)
-                }
+            case .done(let plan, let outcome):
+                done(plan, outcome)
 
             case .failed(let message):
                 title("Can’t Uninstall")
                 Text(message)
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
                 buttons {
                     Button("OK") { model.cancelRemoval() }
                         .keyboardShortcut(.defaultAction)
@@ -236,7 +185,177 @@ private struct RemovalSheet: View {
             }
         }
         .padding(20)
-        .frame(width: 560)
+        .frame(width: 600)
+    }
+
+    // MARK: - Review
+
+    @ViewBuilder
+    private func review(_ plan: AppUninstaller.Plan) -> some View {
+        header(name: plan.appName, path: plan.appPath)
+
+        if let vendor = plan.officialUninstaller {
+            Text("\(plan.appName) has to be removed with \(vendor)’s own uninstaller. dig leaves it alone so that uninstaller can clean up properly.")
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            buttons { Button("OK") { model.cancelRemoval() }.keyboardShortcut(.defaultAction) }
+        } else if !plan.canUninstall {
+            Text(plan.cannotRemoveSafely
+                 ? "\(plan.appName) can’t be removed safely from where it’s installed. Move it to the Trash in Finder instead; its settings and data are left untouched."
+                 : "Nothing was found to remove.")
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            buttons { Button("OK") { model.cancelRemoval() }.keyboardShortcut(.defaultAction) }
+        } else {
+            List {
+                Section("Removed") {
+                    PathRow(path: plan.appPath, bytes: plan.appBytes)
+                    ForEach(plan.leftovers) { PathRow(path: $0.path, bytes: $0.bytes) }
+                }
+                if !plan.personalData.isEmpty {
+                    Section {
+                        ForEach(plan.personalData) { item in
+                            Toggle(isOn: Binding(
+                                get: { model.chosenData.contains(item.path) },
+                                set: { on in
+                                    if on { model.chosenData.insert(item.path) } else { model.chosenData.remove(item.path) }
+                                }
+                            )) {
+                                PathRow(path: item.path, bytes: item.bytes)
+                            }
+                            .toggleStyle(.checkbox)
+                        }
+                    } header: {
+                        Text("Personal Data")
+                    } footer: {
+                        Text("Settings and documents the app saved. Kept unless you tick them.")
+                    }
+                }
+                if !plan.systemKept.isEmpty {
+                    Section {
+                        ForEach(plan.systemKept, id: \.self) { PathRow(path: $0, bytes: 0) }
+                    } header: {
+                        Text("Kept")
+                    } footer: {
+                        Text("System-level files are never removed.")
+                    }
+                }
+            }
+            .listStyle(.inset)
+            .alternatingRowBackgrounds(.disabled)
+            .frame(minHeight: 160, idealHeight: 260, maxHeight: 320)
+            .clipShape(.rect(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+
+            ForEach(plan.notes, id: \.self) { note in
+                Label(note, systemImage: "info.circle").font(.callout)
+            }
+            if plan.isRunning {
+                Label("\(plan.appName) is open. It will be quit first.", systemImage: "exclamationmark.circle")
+                    .font(.callout)
+            }
+
+            Toggle("Delete permanently instead of moving to the Trash", isOn: $model.permanentDelete)
+                .toggleStyle(.checkbox)
+
+            Label {
+                Text(model.permanentDelete
+                     ? "These will be deleted outright. They can’t be put back."
+                     : "These move to the Trash, so you can put them back until you empty it.")
+            } icon: {
+                Image(systemName: model.permanentDelete ? "exclamationmark.triangle.fill" : "trash")
+                    .foregroundStyle(model.permanentDelete ? .red : .secondary)
+            }
+            .font(.callout)
+
+            if plan.needsAdmin {
+                LabeledContent("Administrator password") {
+                    SecureField("Required", text: $model.adminPassword)
+                        .textContentType(.password)
+                        .onSubmit { model.confirmRemoval() }
+                }
+                .help("Removing this app needs administrator access. The password is used once and not stored.")
+            }
+
+            buttons {
+                Text(ByteString.format(plan.totalBytes(removingData: model.chosenData)))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                Spacer()
+                Button("Cancel") { model.cancelRemoval() }
+                    .keyboardShortcut(.cancelAction)
+                Button(model.permanentDelete ? "Delete Permanently" : "Move to Trash", role: .destructive) {
+                    model.confirmRemoval()
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(!model.canConfirm)
+            }
+        }
+    }
+
+    // MARK: - Done
+
+    @ViewBuilder
+    private func done(_ plan: AppUninstaller.Plan, _ outcome: AppUninstaller.Outcome) -> some View {
+        title(outcome.succeeded ? "Uninstalled \(plan.appName)" : "Couldn’t Uninstall \(plan.appName)")
+        if outcome.succeeded {
+            Text(plan.mode == .trash
+                 ? "\(ByteString.format(outcome.bytes)) moved to the Trash. Empty the Trash to free the space."
+                 : "\(ByteString.format(outcome.bytes)) deleted.")
+                .foregroundStyle(.secondary)
+        }
+        ForEach(outcome.failures, id: \.app) { failure in
+            Label {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(failure.reason.isEmpty ? "It couldn’t be removed." : failure.reason.prefix(1).uppercased() + failure.reason.dropFirst() + ".")
+                    if !failure.suggestion.isEmpty {
+                        Text(failure.suggestion).foregroundStyle(.secondary)
+                    }
+                }
+            } icon: {
+                Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
+            }
+        }
+        if !outcome.stillRunning.isEmpty {
+            Label("It was still running. Its files are gone; quit it to finish.", systemImage: "exclamationmark.circle")
+        }
+        if !outcome.extensionsRemaining.isEmpty || !outcome.backgroundItems.isEmpty {
+            Label {
+                Text("A system extension or background item may remain. Turn it off in System Settings › General › Login Items & Extensions.")
+            } icon: {
+                Image(systemName: "puzzlepiece.extension")
+            }
+        }
+        buttons {
+            if !outcome.extensionsRemaining.isEmpty || !outcome.backgroundItems.isEmpty {
+                Button("Open Login Items…") {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+            }
+            Button("Done") { model.cancelRemoval() }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+        }
+    }
+
+    // MARK: - Parts
+
+    private func header(name: String, path: String?) -> some View {
+        HStack(spacing: 12) {
+            Group {
+                if let path, FileManager.default.fileExists(atPath: path) {
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: path)).resizable()
+                } else {
+                    Image(systemName: "app.dashed").resizable().foregroundStyle(.tertiary)
+                }
+            }
+            .frame(width: 40, height: 40)
+            .accessibilityHidden(true)
+            title("Uninstall \(name)")
+        }
     }
 
     private func title(_ text: String) -> some View {
@@ -252,5 +371,40 @@ private struct RemovalSheet: View {
             content()
         }
         .padding(.top, 4)
+    }
+}
+
+/// A file or folder: its name, where it is, and its size.
+private struct PathRow: View {
+    let path: String
+    let bytes: Int
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: path))
+                .resizable()
+                .frame(width: 16, height: 16)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text((path as NSString).lastPathComponent).lineLimit(1)
+                Text((path as NSString).deletingLastPathComponent.abbreviatingHome)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer()
+            if bytes > 0 {
+                Text(ByteString.format(bytes))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+        }
+        .help(path)
+        .contextMenu {
+            Button("Show in Finder") {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: path)])
+            }
+        }
     }
 }

@@ -96,10 +96,14 @@ path requirement.
 ### F5 — Apps · shipped
 
 Inventory from `mo uninstall --list` with real app icons, size and source
-(Homebrew / direct). The preview is `mo uninstall <name> --dry-run` (exit 0 or
-4). The removal itself runs in Terminal via `TerminalHandoff`, because Mole 1.71
-refuses to accept the confirmation from anything but a real terminal — dig shows
-the exact command first. Trash by default; `--permanent` is an opt-in toggle.
+(Homebrew / direct). **Uninstalling happens entirely in dig — never in
+Terminal** (owner's requirement, 2026-11-12). `AppUninstaller` runs Mole's own
+`batch_uninstall_applications` through the bridge (`uninstall-plan`,
+`uninstall-run`), replacing only Mole's terminal prompt with dig's review sheet:
+the app and its leftovers, personal data as opt-in checkboxes (kept by
+default, as Mole does), system-level remnants listed as kept. Trash by default;
+permanent is an opt-in toggle. Apps needing administrator access take the
+password in the sheet (Mole's `ensure_sudo_session_with_password`).
 
 ### F6 — Purge and Installers · shipped
 

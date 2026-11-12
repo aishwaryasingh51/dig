@@ -20,7 +20,7 @@ struct SweepView: View {
             case .idle:
                 Intro(kind: model.kind, locations: model.locations) { Task { await model.scan() } }
             case .scanning:
-                LoadingState(title: "Scanning", detail: "Mole is looking through your folders. Nothing is removed yet.")
+                LoadingState(title: "Scanning", detail: "Looking through your folders. Nothing is removed yet.")
             case .removing:
                 LoadingState(title: "Moving to the Trash")
             case .failed(let message):
@@ -58,7 +58,7 @@ struct SweepView: View {
             Button("Move to Trash", role: .destructive) { model.removeSelected() }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("You can put them back from the Trash until you empty it. If the Trash isn’t available, Mole refuses rather than deleting.")
+            Text("You can put them back from the Trash until you empty it. If the Trash isn’t available, nothing is deleted.")
         }
     }
 
@@ -98,7 +98,7 @@ struct SweepView: View {
             Button { Task { await model.scan() } } label: {
                 Label("Scan Again", systemImage: "arrow.clockwise")
             }
-            .help("Ask Mole to look again (⌘R)")
+            .help("Look again (⌘R)")
             .disabled(isBusy)
 
             Menu {
@@ -123,7 +123,7 @@ struct SweepView: View {
                 Button { editingFolders = true } label: {
                     Label("Search Folders…", systemImage: "folder.badge.gearshape")
                 }
-                .help("Choose which folders Mole searches for projects")
+                .help("Choose which folders are searched for projects")
                 .disabled(isBusy)
             }
         }
@@ -258,7 +258,7 @@ private struct Intro: View {
         } description: {
             Text(kind.explanation + " Nothing is ticked until you choose it, and everything goes to the Trash.")
             if !locations.isEmpty {
-                Text((kind == .artifacts ? "Mole searches your project folders: " : "Mole looks in: ")
+                Text((kind == .artifacts ? "Searches your project folders: " : "Looks in: ")
                      + locations.joined(separator: ", "))
                     .font(.callout)
             }
@@ -287,7 +287,7 @@ private struct PurgeFoldersSheet: View {
             Text("Purge Search Folders")
                 .font(.title3.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
-            Text("Mole looks inside these folders for projects and their build folders. With none chosen, Mole uses its own defaults.")
+            Text("dig looks inside these folders for projects and their build folders. With none chosen, it uses the defaults.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -299,7 +299,7 @@ private struct PurgeFoldersSheet: View {
             VStack(spacing: 0) {
                 List(selection: $selected) {
                     if folders.isEmpty {
-                        Section("Mole’s Defaults") {
+                        Section("Defaults") {
                             ForEach(model.folderConfig?.defaults ?? [], id: \.self) { folder in
                                 Text(folder)
                                     .foregroundStyle(.secondary)
@@ -339,7 +339,7 @@ private struct PurgeFoldersSheet: View {
             .frame(height: 240)
 
             HStack {
-                Button("Use Mole’s Defaults") { folders = []; selected = nil }
+                Button("Use Defaults") { folders = []; selected = nil }
                     .disabled(folders.isEmpty)
                 Spacer()
                 Button("Cancel") { dismiss() }

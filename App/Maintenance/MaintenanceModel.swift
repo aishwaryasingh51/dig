@@ -37,8 +37,8 @@ final class MaintenanceModel {
             switch self {
             case .touchID(let enable): enable ? "Turn on Touch ID for sudo" : "Turn off Touch ID for sudo"
             case .slim: "Slim apps"
-            case .update: "Update Mole"
-            case .remove: "Remove Mole"
+            case .update: "Update cleanup engine"
+            case .remove: "Remove cleanup engine"
             case .completion: "Set up shell completion"
             }
         }

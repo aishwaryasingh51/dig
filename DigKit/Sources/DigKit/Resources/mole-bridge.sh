@@ -30,7 +30,7 @@ set -uo pipefail
 LIBEXEC="${1:?libexec path required}"
 COMMAND="${2:?command required}"
 
-[ -d "$LIBEXEC/lib/clean" ] || { echo "not a Mole libexec: $LIBEXEC" >&2; exit 2; }
+[ -d "$LIBEXEC/lib/clean" ] || { echo "cleanup engine support files not found: $LIBEXEC" >&2; exit 2; }
 
 # Mole's libraries expect these to be set by the dispatcher.
 export CORE_LIB_DIR="$LIBEXEC/lib/core"
@@ -125,7 +125,7 @@ targets)
 
 purge-scan)
     # As purge.sh does before anything else: the user's protections, or stop.
-    load_mole_whitelist "$HOME" >/dev/null 2>&1 || { echo "Mole could not read your whitelist" >&2; exit 5; }
+    load_mole_whitelist "$HOME" >/dev/null 2>&1 || { echo "could not read your protected caches" >&2; exit 5; }
     ensure_user_dir "${XDG_CACHE_HOME:-$HOME/.cache}/mole" >/dev/null 2>&1 || true
     load_purge_config >/dev/null 2>&1
     raw=$(mktemp "${TMPDIR:-/tmp}/dig-purge.XXXXXX")
@@ -140,7 +140,7 @@ purge-scan)
         [ -d "$search_path" ] || continue
         : > "$raw"
         if ! scan_purge_targets "$search_path" "$raw" >/dev/null 2>"$errors"; then
-            echo "Mole could not scan $search_path: $(tail -n 1 "$errors" 2>/dev/null)" >&2
+            echo "could not scan $search_path: $(tail -n 1 "$errors" 2>/dev/null)" >&2
             exit 6
         fi
         if [ -s "$raw" ]; then cat "$raw" >> "$combined"; fi
@@ -154,11 +154,11 @@ purge-scan)
     result=$(cat "$combined" 2>/dev/null)
     if declare -F filter_nested_artifacts >/dev/null 2>&1; then
         result=$(printf '%s\n' "$result" | filter_nested_artifacts 2>/dev/null) \
-            || { echo "Mole's nested-artifact filter did not finish" >&2; exit 7; }
+            || { echo "the nested-folder check did not finish" >&2; exit 7; }
     fi
     if declare -F filter_protected_artifacts >/dev/null 2>&1; then
         result=$(printf '%s\n' "$result" | filter_protected_artifacts 2>/dev/null) \
-            || { echo "Mole's protected-artifact filter did not finish" >&2; exit 7; }
+            || { echo "the protected-folder check did not finish" >&2; exit 7; }
     fi
 
     # Mole's purge scan is newline-separated internally, so a path containing
@@ -342,7 +342,7 @@ remove)
     # "moved to the Trash" would be untrue. Records are NUL-terminated, since
     # a path may contain a newline.
     export MOLE_CURRENT_COMMAND=purge
-    load_mole_whitelist "$HOME" >/dev/null 2>&1 || { echo "Mole could not read your whitelist" >&2; exit 5; }
+    load_mole_whitelist "$HOME" >/dev/null 2>&1 || { echo "could not read your protected caches" >&2; exit 5; }
     while IFS= read -r -d '' path; do
         [ -n "$path" ] || continue
         if [ ! -e "$path" ] && [ ! -L "$path" ]; then
@@ -355,6 +355,205 @@ remove)
             printf 'fail\t%s\0' "$path"
         fi
     done
+    ;;
+
+uninstall-plan|uninstall-run)
+    # The uninstaller, run through Mole's own batch_uninstall_applications so
+    # its scan, leftover discovery, personal-data classification, identity
+    # binding, removal and logging are exactly the CLI's. Mole 1.71's
+    # `mo uninstall` takes its final confirmation only from a real terminal;
+    # dig shows the same plan in its own sheet and the person confirms there,
+    # so the one function replaced is the terminal prompt
+    # (_batch_preview_and_confirm). Everything it did besides asking — the
+    # data review, applying the chosen data, uninstall mode, admin access —
+    # is done here with Mole's own functions.
+    #
+    #   uninstall-plan <app-path> <trash|permanent>
+    #   uninstall-run  <app-path> <trash|permanent>
+    #       stdin, NUL-separated: plan fingerprint, admin password (may be
+    #       empty), then the personal-data paths the person chose to remove.
+    #
+    # Records out, NUL-terminated: <kind>\t<kb>\t<value>.
+    target="${3:?app path required}"
+    mode="${4:-trash}"
+    case "$mode" in
+        trash|permanent) ;;
+        *) echo "invalid mode: $mode" >&2; exit 2 ;;
+    esac
+    export MOLE_DELETE_MODE="$mode"
+    export MOLE_CURRENT_COMMAND=uninstall
+    MOLE_UNINSTALL_WITH_DATA=0
+    MOLE_UNINSTALL_FAILED_APPS=0
+
+    dig_expected="" dig_password=""
+    dig_selected=()
+    if [ "$COMMAND" = uninstall-run ]; then
+        IFS= read -r -d '' dig_expected || true
+        IFS= read -r -d '' dig_password || true
+        while IFS= read -r -d '' p; do [ -n "$p" ] && dig_selected+=("$p"); done
+        [ -n "$dig_expected" ] || { echo "no reviewed plan to confirm" >&2; exit 2; }
+    fi
+
+    # uninstall.sh guards main() with a BASH_SOURCE check, so sourcing only
+    # defines. It turns on `set -e` and replaces the EXIT trap, as it does
+    # for itself; put dig's trap back.
+    source "$LIBEXEC/bin/uninstall.sh" >/dev/null 2>&1 || { echo "the uninstaller could not be loaded" >&2; exit 3; }
+    trap dig_cleanup EXIT
+    declare -F batch_uninstall_applications >/dev/null 2>&1 || { echo "batch_uninstall_applications unavailable" >&2; exit 3; }
+
+    # Records go to fd 3; Mole's own terminal output is discarded and its
+    # errors stay on stderr.
+    exec 3>&1 1>/dev/null
+    emit() { printf '%s\t%s\t%s\0' "$1" "${2:-0}" "$3" >&3; }
+
+    # The app to remove, matched by exact bundle path from Mole's own scan —
+    # not by name, which `match_apps_by_name` would fuzzy-match.
+    apps_file=$(scan_applications) || { echo "could not complete the application scan" >&2; exit 6; }
+    DIG_TEMP_FILES+=("$apps_file" "$apps_file.inventory")
+    load_applications "$apps_file" || { echo "no applications available" >&2; exit 6; }
+    selected_apps=()
+    for row in "${apps_data[@]}"; do
+        IFS='|' read -r _ row_path _ <<< "$row"
+        [ "$row_path" = "$target" ] && selected_apps+=("$row")
+    done
+    [ ${#selected_apps[@]} -eq 1 ] || { echo "that app is no longer installed" >&2; exit 8; }
+
+    # Apps Mole will not remove never reach the review: report them from the
+    # scan's own lists.
+    eval "dig_mole_scan_app_details() $(declare -f _batch_scan_app_details | tail -n +2)"
+    _batch_scan_app_details() {
+        local rc=0 entry
+        dig_mole_scan_app_details || rc=$?
+        for entry in ${blocked_apps[@]+"${blocked_apps[@]}"}; do emit blocked 0 "${entry#*|}"; dig_reported=1; done
+        for entry in ${manual_removal_apps[@]+"${manual_removal_apps[@]}"}; do emit manual 0 "$entry"; dig_reported=1; done
+        return $rc
+    }
+
+    size_kb() {
+        local kb=0
+        if ! mole_sizing_would_ask_for_app_data "$1"; then
+            kb=$(get_path_size_kb "$1" 2>/dev/null) || kb=0
+        fi
+        [[ "$kb" =~ ^[0-9]+$ ]] || kb=0
+        printf '%s' "$kb"
+    }
+
+    # The plan, written from the same arrays Mole's prompt renders. Its
+    # fingerprint covers kinds and paths (not sizes, which drift), so a run
+    # refuses if what would be removed differs from what the person saw.
+    dig_write_plan() {
+        local out="$1" detail i=0 path note entry
+        : > "$out"
+        for detail in "${app_details[@]}"; do
+            local app_name app_path rest encoded_system encoded_diag encoded_review
+            IFS='|' read -r app_name app_path _ _ _ encoded_system _ _ _ _ encoded_diag encoded_review _ <<< "$detail"
+            printf 'app\t%s\t%s\n' "${_review_app_sizes[i]:-0}" "$app_path" >> "$out"
+            printf 'name\t0\t%s\n' "$app_name" >> "$out"
+            if uninstall_app_is_steam_launcher "$app_path"; then
+                printf 'note\t0\t%s\n' "Steam launcher only; game files managed by Steam are not included" >> "$out"
+            fi
+            for note in ${leftover_notes[@]+"${leftover_notes[@]}"}; do
+                [[ "${note%%|*}" == "$app_path" ]] && printf 'note\t0\t%s\n' "${note#*|}" >> "$out"
+            done
+            while IFS= read -r path; do
+                [[ -n "$path" && -e "$path" ]] && printf 'file\t%s\t%s\n' "$(size_kb "$path")" "$path" >> "$out"
+            done <<< "${_review_auto_files[i]}"
+            {
+                decode_file_list "$encoded_system" "$app_name"
+                decode_file_list "$encoded_diag" "$app_name"
+                decode_file_list "$encoded_review" "$app_name"
+            } 2>/dev/null | while IFS= read -r path; do
+                [[ -n "$path" ]] && printf 'system\t0\t%s\n' "$path"
+            done >> "$out"
+            i=$((i + 1))
+        done
+        for path in ${_review_personal_paths[@]+"${_review_personal_paths[@]}"}; do
+            printf 'data\t%s\t%s\n' "$(size_kb "$path")" "$path" >> "$out"
+        done
+        for entry in ${running_apps[@]+"${running_apps[@]}"}; do printf 'running\t0\t%s\n' "$entry" >> "$out"; done
+        if [[ "${MOLE_DRY_RUN:-0}" != "1" ]] && { [[ ${#sudo_apps[@]} -gt 0 ]] || [[ ${#brew_cask_apps[@]} -gt 0 ]]; }; then
+            printf 'admin\t0\t%s\n' "$([[ ${#brew_cask_apps[@]} -gt 0 ]] && echo homebrew || echo system)" >> "$out"
+        fi
+    }
+    dig_fingerprint() { cut -f1,3 "$1" | shasum -a 256 | cut -d' ' -f1; }
+
+    # Mole's prompt, replaced. Returns as the original does: 0 confirmed,
+    # 2 cancelled (the plan command always cancels), 1 admin denied.
+    _batch_preview_and_confirm() {
+        local -a _review_original_details=("${app_details[@]}")
+        local -a _review_auto_files=() _review_personal_files=() _review_app_sizes=()
+        local -a _review_personal_paths=() _review_selected_paths=()
+        _uninstall_prepare_data_review || return $?
+
+        local plan_file
+        plan_file=$(mktemp "${TMPDIR:-/tmp}/dig-uninstall.XXXXXX") || return 1
+        DIG_TEMP_FILES+=("$plan_file")
+        dig_write_plan "$plan_file" || return 1
+        local fingerprint
+        fingerprint=$(dig_fingerprint "$plan_file")
+
+        if [ "$COMMAND" = uninstall-plan ]; then
+            local kind kb value
+            while IFS=$'\t' read -r kind kb value; do emit "$kind" "$kb" "$value"; done < "$plan_file"
+            emit plan 0 "$fingerprint"
+            dig_reported=1
+            return 2
+        fi
+
+        if [ "$fingerprint" != "$dig_expected" ]; then
+            echo "what would be removed has changed since you reviewed it" >&2
+            return 5
+        fi
+
+        # Only paths Mole itself offered as personal data can be chosen.
+        local chosen
+        for chosen in ${dig_selected[@]+"${dig_selected[@]}"}; do
+            if mole_identity_in_list "$chosen" "${_review_personal_paths[@]+"${_review_personal_paths[@]}"}"; then
+                _review_selected_paths+=("$chosen")
+            fi
+        done
+        _uninstall_apply_data_selection || return $?
+
+        export MOLE_UNINSTALL_MODE=1
+        if [[ "${MOLE_DRY_RUN:-0}" != "1" ]] &&
+            { [[ ${#sudo_apps[@]} -gt 0 ]] || [[ ${#brew_cask_apps[@]} -gt 0 ]]; }; then
+            if [ -z "$dig_password" ] || ! ensure_sudo_session_with_password "$dig_password" "Admin required to uninstall"; then
+                dig_password=""
+                echo "administrator access was not granted" >&2
+                return 1
+            fi
+        fi
+        dig_password=""
+        return 0
+    }
+
+    # Mole's summary, as records.
+    _batch_render_summary() {
+        local item
+        for item in ${success_items[@]+"${success_items[@]}"}; do emit removed 0 "$item"; done
+        for item in ${failed_items[@]+"${failed_items[@]}"}; do emit failed 0 "$item"; done
+        for item in ${review_only_system_leftovers[@]+"${review_only_system_leftovers[@]}"}; do emit kept-system 0 "$item"; done
+        for item in ${system_extension_warning_apps[@]+"${system_extension_warning_apps[@]}"}; do emit extension 0 "$item"; done
+        for item in ${background_items_warning_apps[@]+"${background_items_warning_apps[@]}"}; do emit background 0 "$item"; done
+        for item in ${running_at_uninstall_apps[@]+"${running_at_uninstall_apps[@]}"}; do emit still-running 0 "$item"; done
+        emit freed "${total_size_freed:-0}" ""
+    }
+
+    if [ "$COMMAND" = uninstall-run ]; then
+        log_operation_session_start "uninstall"
+    fi
+    rc=0
+    dig_reported=0
+    batch_uninstall_applications || rc=$?
+    if [ "$COMMAND" = uninstall-plan ] && [ "$dig_reported" -eq 0 ]; then
+        echo "the uninstall scan did not finish (exit $rc)" >&2
+        exit 9
+    fi
+    if [ "$COMMAND" = uninstall-run ]; then
+        log_operation_session_end "uninstall" "${files_cleaned:-0}" "${total_size_cleaned:-0}" || true
+        [ $rc -eq 0 ] || exit 9
+        [ "${MOLE_UNINSTALL_FAILED_APPS:-0}" -eq 0 ] || exit 10
+    fi
     ;;
 
 *)

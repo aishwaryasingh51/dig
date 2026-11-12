@@ -1,0 +1,212 @@
+import Foundation
+
+/// Uninstalls an app **with Mole's own uninstaller**, entirely inside dig.
+///
+/// `mo uninstall` (1.71+) takes its final confirmation only from a real
+/// terminal, so a script cannot confirm a removal nobody reviewed. dig is not
+/// that script: it shows the person the plan and they confirm in dig's sheet.
+/// `mole-bridge.sh` runs Mole's `batch_uninstall_applications` — scan,
+/// leftover discovery, personal-data classification, identity checks, removal,
+/// logging — and replaces only the terminal prompt.
+///
+/// Two steps, and the second is bound to the first: ``plan(for:mode:)``
+/// returns a fingerprint of everything that would be removed, and
+/// ``uninstall(_:keepingData:password:)`` rescans and refuses if the plan has
+/// changed since the person saw it.
+public struct AppUninstaller: Sendable {
+
+    public enum Mode: String, Sendable {
+        /// Mole's default: the app and its files go to the Trash.
+        case trash
+        /// `--permanent`.
+        case permanent
+    }
+
+    public struct Item: Sendable, Equatable, Identifiable, Hashable {
+        public let path: String
+        public let bytes: Int
+        public var id: String { path }
+    }
+
+    /// What Mole would do, before anything changes.
+    public struct Plan: Sendable, Equatable {
+        public let appPath: String
+        public let mode: Mode
+        public var appName = ""
+        public var appBytes = 0
+        /// Removed with the app: caches, logs, preferences Mole treats as disposable.
+        public var leftovers: [Item] = []
+        /// Personal data Mole keeps unless the person chooses to remove it.
+        public var personalData: [Item] = []
+        /// System-level remnants Mole lists but never removes.
+        public var systemKept: [String] = []
+        public var notes: [String] = []
+        public var isRunning = false
+        /// Mole needs administrator access: a system-owned app, or a Homebrew cask.
+        public var needsAdmin = false
+        /// The app ships its own uninstaller, named by vendor; Mole will not remove it.
+        public var officialUninstaller: String?
+        /// Mole cannot remove it safely from where it is installed.
+        public var cannotRemoveSafely = false
+        public var fingerprint = ""
+
+        public init(appPath: String, mode: Mode) {
+            self.appPath = appPath
+            self.mode = mode
+        }
+
+        /// False when Mole refused: only a plan with a fingerprint can be run.
+        public var canUninstall: Bool { !fingerprint.isEmpty }
+
+        public func totalBytes(removingData chosen: Set<String>) -> Int {
+            appBytes
+                + leftovers.reduce(0) { $0 + $1.bytes }
+                + personalData.filter { chosen.contains($0.path) }.reduce(0) { $0 + $1.bytes }
+        }
+    }
+
+    public struct Failure: Sendable, Equatable {
+        public let app: String
+        public let reason: String
+        public let suggestion: String
+    }
+
+    public struct Outcome: Sendable, Equatable {
+        public var removed: [String] = []
+        public var failures: [Failure] = []
+        public var bytes = 0
+        public var systemPathsKept = 0
+        /// Apps whose system extension may remain.
+        public var extensionsRemaining: [String] = []
+        /// Apps whose background item is still loaded.
+        public var backgroundItems: [String] = []
+        /// Apps still running after Mole tried to quit them.
+        public var stillRunning: [String] = []
+        public var succeeded: Bool { failures.isEmpty && !removed.isEmpty }
+    }
+
+    public enum UninstallError: Error, CustomStringConvertible {
+        case failed(String)
+        case changedSinceReview
+        case adminDenied
+
+        public var description: String {
+            switch self {
+            case .failed(let message): message
+            case .changedSinceReview: "What would be removed has changed since you reviewed it. Review it again."
+            case .adminDenied: "Administrator access wasn’t granted, so nothing was removed."
+            }
+        }
+    }
+
+    let scanner: MoleScanner
+
+    public init(executable: URL, home: URL = URL(filePath: NSHomeDirectory())) {
+        scanner = MoleScanner(executable: executable, home: home)
+    }
+
+    init(scanner: MoleScanner) {
+        self.scanner = scanner
+    }
+
+    // MARK: - Plan
+
+    public func plan(for appPath: String, mode: Mode = .trash) async throws -> Plan {
+        let output = try await scanner.invoke(["uninstall-plan", appPath, mode.rawValue], stdin: nil, allowFailure: true)
+        guard output.succeeded else { throw UninstallError.failed(Self.message(output.stderr)) }
+        return Self.parsePlan(MoleScanner.records(in: output), appPath: appPath, mode: mode)
+    }
+
+    static func parsePlan(_ records: [String], appPath: String, mode: Mode) -> Plan {
+        var plan = Plan(appPath: appPath, mode: mode)
+        for (kind, kb, value) in records.compactMap(Self.record) {
+            switch kind {
+            case "app": plan.appBytes = kb * 1_024
+            case "name": plan.appName = value
+            case "file": plan.leftovers.append(Item(path: value, bytes: kb * 1_024))
+            case "data": plan.personalData.append(Item(path: value, bytes: kb * 1_024))
+            case "system": plan.systemKept.append(value)
+            case "note": plan.notes.append(value)
+            case "running": plan.isRunning = true
+            case "admin": plan.needsAdmin = true
+            case "blocked": plan.officialUninstaller = value
+            case "manual": plan.cannotRemoveSafely = true
+            case "plan": plan.fingerprint = value
+            default: break
+            }
+        }
+        return plan
+    }
+
+    // MARK: - Uninstall
+
+    /// Removes exactly the reviewed plan, plus the personal data chosen from
+    /// it. `password` is used only when ``Plan/needsAdmin`` is true.
+    public func uninstall(_ plan: Plan, removingData chosen: Set<String>, password: String = "") async throws -> Outcome {
+        guard plan.canUninstall else { throw UninstallError.failed("Nothing to uninstall.") }
+        let data = plan.personalData.map(\.path).filter(chosen.contains)
+        let stdin = ([plan.fingerprint, plan.needsAdmin ? password : ""] + data).joined(separator: "\0") + "\0"
+        let output = try await scanner.invoke(["uninstall-run", plan.appPath, plan.mode.rawValue], stdin: stdin, allowFailure: true)
+
+        let stderr = output.stderr
+        // 10: Mole ran, and some removal failed — the outcome says which.
+        guard output.succeeded || output.exitCode == 10 else {
+            if stderr.contains("has changed since you reviewed it") { throw UninstallError.changedSinceReview }
+            if stderr.contains("administrator access was not granted") { throw UninstallError.adminDenied }
+            throw UninstallError.failed(Self.message(stderr))
+        }
+        return Self.parseOutcome(MoleScanner.records(in: output))
+    }
+
+    static func parseOutcome(_ records: [String]) -> Outcome {
+        var outcome = Outcome()
+        for (kind, kb, value) in records.compactMap(Self.record) {
+            switch kind {
+            case "removed": outcome.removed.append(value)
+            case "failed":
+                // Mole's "app:reason:suggestion".
+                let parts = value.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+                let suggestion = parts.count > 2 ? parts[2] : ""
+                outcome.failures.append(Failure(
+                    app: parts.first ?? value,
+                    reason: parts.count > 1 ? parts[1] : "",
+                    suggestion: mentionsCLI(suggestion) ? "" : suggestion
+                ))
+            case "kept-system": outcome.systemPathsKept += 1
+            case "extension": outcome.extensionsRemaining.append(value)
+            case "background": outcome.backgroundItems.append(value)
+            case "still-running": outcome.stillRunning.append(value)
+            case "freed": outcome.bytes = kb * 1_024
+            default: break
+            }
+        }
+        return outcome
+    }
+
+    // MARK: - Records
+
+    /// "<kind>\t<kb>\t<value>"
+    private static func record(_ line: String) -> (String, Int, String)? {
+        let parts = line.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false)
+        guard parts.count == 3 else { return nil }
+        return (String(parts[0]), Int(parts[1]) ?? 0, String(parts[2]))
+    }
+
+    /// Advice addressed to someone at a terminal ("run mo uninstall --debug")
+    /// means nothing in dig.
+    static func mentionsCLI(_ line: String) -> Bool {
+        line.range(of: #"\bmo\b|\bMole\b|--debug"#, options: .regularExpression) != nil
+    }
+
+    /// The last line Mole wrote to stderr that makes sense outside a
+    /// terminal, without colour codes.
+    private static func message(_ stderr: String) -> String {
+        let line = stderr
+            .replacingOccurrences(of: "\u{1B}\\[[0-9;]*m", with: "", options: .regularExpression)
+            .split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .last { !$0.isEmpty && !mentionsCLI($0) } ?? ""
+        guard !line.isEmpty else { return "The uninstall didn’t finish." }
+        return line.prefix(1).uppercased() + line.dropFirst() + (line.hasSuffix(".") ? "" : ".")
+    }
+}

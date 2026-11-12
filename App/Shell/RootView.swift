@@ -17,7 +17,7 @@ enum DigSection: String, CaseIterable, Identifiable {
         case .analyze: "Analyze"
         case .history: "History"
         case .optimize: "Optimize"
-        case .mole: "Mole"
+        case .mole: "Maintenance"
         }
     }
 
@@ -154,8 +154,8 @@ private struct UntestedVersionNotice: View {
     var body: some View {
         Notice(
             kind: .warning,
-            title: "Mole \(version) hasn’t been tested with dig",
-            message: "dig is tested with Mole \(MoleCompatibility.testedSeries.map { $0 + ".x" }.joined(separator: ", ")). Previews still come from Mole, but review carefully before removing anything."
+            title: "This cleanup engine (\(version)) hasn’t been tested with dig",
+            message: "dig is tested with versions \(MoleCompatibility.testedSeries.map { $0 + ".x" }.joined(separator: ", ")). Review carefully before removing anything."
         )
         .padding(.horizontal, DigMetrics.pagePadding)
         .padding(.top, DigMetrics.spacing)

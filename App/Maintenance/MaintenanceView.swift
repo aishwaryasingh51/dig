@@ -26,12 +26,11 @@ struct MaintenanceView: View {
             touchIDSection
             updateSection
             slimSection
-            completionSection
             removeSection
         }
         .formStyle(.grouped)
-        .navigationTitle("Mole")
-        .navigationSubtitle(model.install.value?.version.map { "Mole \($0)" } ?? "")
+        .navigationTitle("Maintenance")
+        .navigationSubtitle("")
         .toolbar {
             ToolbarItem {
                 Button { Task { await model.refresh() } } label: {
@@ -46,18 +45,18 @@ struct MaintenanceView: View {
                 Task { await model.refresh() }
             },
             SectionAction(title: "Check Apps for Intel Code") { model.checkSlim() },
-            SectionAction(title: "Remove Mole…") { confirmingRemove = true },
+            SectionAction(title: "Remove Cleanup Engine…") { confirmingRemove = true },
         ])
         .task { await model.loadIfNeeded() }
         .confirmationDialog(
-            "Remove Mole from this Mac?",
+            "Remove dig’s cleanup engine from this Mac?",
             isPresented: $confirmingRemove,
             titleVisibility: .visible
         ) {
             Button("Remove in Terminal…", role: .destructive) { model.open(.remove) }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("dig is a front end for Mole and stops working without it. Terminal opens and runs “\(model.commandLine(for: .remove))”; Mole shows what it will delete and asks you to confirm there.")
+            Text("dig stops working without it. Terminal opens, shows what will be deleted and asks you to confirm.")
         }
     }
 
@@ -89,7 +88,7 @@ struct MaintenanceView: View {
         } header: {
             Text("Touch ID for sudo")
         } footer: {
-            Text("Lets sudo in Terminal accept your fingerprint. Changing it edits the system’s sudo settings and needs your administrator password, so dig runs it in Terminal after showing Mole’s preview.")
+            Text("Lets sudo in Terminal accept your fingerprint. Changing it edits the system’s sudo settings and needs your administrator password, so dig runs it in Terminal after showing a preview.")
         }
     }
 
@@ -112,13 +111,13 @@ struct MaintenanceView: View {
                 .disabled(model.touchID.isLoading)
             }
         case .loading:
-            Busy(text: "Asking Mole for a preview…")
+            Busy(text: "Preparing a preview…")
         case .failed(let message):
             Failure(message: message)
             Button("Close Preview") { model.dismissTouchIDPreview() }
         case .loaded(let preview):
             VStack(alignment: .leading, spacing: 6) {
-                Text("Mole’s preview — nothing has changed yet:")
+                Text("Preview — nothing has changed yet:")
                     .foregroundStyle(.secondary)
                 MonoBlock(text: preview.text)
             }
@@ -131,7 +130,7 @@ struct MaintenanceView: View {
                     Button("Cancel") { model.dismissTouchIDPreview() }
                     Button(preview.enable ? "Turn On in Terminal…" : "Turn Off in Terminal…") { model.open(handoff) }
                         .buttonStyle(.borderedProminent)
-                        .help("Opens Terminal running “\(model.commandLine(for: handoff))”")
+                        .help("Opens Terminal to finish, with your password")
                 }
             }
         }
@@ -146,7 +145,7 @@ struct MaintenanceView: View {
                 case .idle, .loading: ProgressView().controlSize(.small)
                 case .failed: Text("Unknown").foregroundStyle(.secondary)
                 case .loaded(let info):
-                    Text("Mole \(info.version ?? "(version unknown)")" + (info.method.map { " · \($0)" } ?? ""))
+                    Text((info.version ?? "Version unknown") + (info.method.map { " · \($0)" } ?? ""))
                 }
             }
             if case .failed(let message) = model.install { Failure(message: message) }
@@ -162,7 +161,7 @@ struct MaintenanceView: View {
                 case .loaded(.notHomebrew), .loaded(.brewMissing):
                     Text("Can’t check").foregroundStyle(.secondary)
                 case .loaded(.available(let update)):
-                    StatusText(text: "Mole \(update.available) available", symbol: "arrow.down.circle.fill", color: .accentColor)
+                    StatusText(text: "\(update.available) available", symbol: "arrow.down.circle.fill", color: .accentColor)
                 }
             }
 
@@ -170,14 +169,14 @@ struct MaintenanceView: View {
             case .failed(let message):
                 Failure(message: message)
             case .loaded(.notHomebrew(let method)):
-                Text("This Mole wasn’t installed with Homebrew\(method.map { " (Mole reports “\($0)”)" } ?? ""), so dig can’t check for updates. Update it the way you installed it.")
+                Text("The cleanup engine wasn’t installed with Homebrew\(method.map { " (“\($0)”)" } ?? ""), so dig can’t check for updates. Update it the way you installed it.")
                     .foregroundStyle(.secondary)
             case .loaded(.brewMissing):
-                Text("Mole says Homebrew installed it, but dig can’t find the brew command. Update it from Terminal with “brew upgrade mole”.")
+                Text("Homebrew installed the cleanup engine, but dig can’t find the brew command.")
                     .foregroundStyle(.secondary)
             case .loaded(.available(let update)):
                 if update.pinned {
-                    Notice(kind: .warning, title: "Mole is pinned in Homebrew",
+                    Notice(kind: .warning, title: "Pinned in Homebrew",
                            message: "brew won’t upgrade it until you unpin it.")
                 }
                 if model.awaiting == .update {
@@ -187,16 +186,16 @@ struct MaintenanceView: View {
                         Spacer()
                         Button("Update in Terminal…") { model.open(.update) }
                             .buttonStyle(.borderedProminent)
-                            .help("Opens Terminal running “\(model.commandLine(for: .update))”")
+                            .help("Opens Terminal to run the Homebrew upgrade")
                     }
                 }
             default:
                 EmptyView()
             }
         } header: {
-            Text("Updates")
+            Text("Cleanup Engine")
         } footer: {
-            Text("dig is tested with Mole \(MoleCompatibility.testedSeries.map { $0 + ".x" }.joined(separator: ", ")). A newer Mole can change how its commands behave, so an update may also need a dig update. dig never runs “mo update” itself.")
+            Text("dig is tested with versions \(MoleCompatibility.testedSeries.map { $0 + ".x" }.joined(separator: ", ")). A newer version can change how things behave, so an update may also need a dig update.")
         }
     }
 
@@ -208,7 +207,7 @@ struct MaintenanceView: View {
             case .idle:
                 LabeledContent("Apps with Intel code") {
                     Button("Check Apps") { model.checkSlim() }
-                        .help("Runs “mo slim --dry-run”, which changes nothing")
+                        .help("Checks without changing anything")
                 }
             case .loading:
                 LabeledContent("Apps with Intel code") {
@@ -226,7 +225,7 @@ struct MaintenanceView: View {
         } header: {
             Text("Slim Apps")
         } footer: {
-            Text("Removes the Intel code from universal apps, which Apple silicon never runs. Mole slims a copy, checks its signature and Gatekeeper approval, then moves the original to the Trash. App updates bring the Intel code back.")
+            Text("Removes the Intel code from universal apps, which Apple silicon never runs. dig slims a copy, checks its signature and Gatekeeper approval, then moves the original to the Trash. App updates bring the Intel code back.")
         }
     }
 
@@ -238,7 +237,7 @@ struct MaintenanceView: View {
             }
         } else if report.rows.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Mole’s report, as written:").foregroundStyle(.secondary)
+                Text("The report, as written:").foregroundStyle(.secondary)
                 MonoBlock(text: report.raw)
             }
         } else {
@@ -258,7 +257,7 @@ struct MaintenanceView: View {
         } else {
             HStack {
                 if !report.nothingToSlim {
-                    Text("You choose which apps to slim in Mole’s list in Terminal.")
+                    Text("You choose which apps to slim in Terminal.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
@@ -267,28 +266,9 @@ struct MaintenanceView: View {
                 if !report.nothingToSlim {
                     Button("Slim in Terminal…") { model.open(.slim) }
                         .buttonStyle(.borderedProminent)
-                        .help("Opens Terminal running “\(model.commandLine(for: .slim))”")
+                        .help("Opens Terminal, where you choose the apps")
                 }
             }
-        }
-    }
-
-    // MARK: - Completion
-
-    private var completionSection: some View {
-        Section {
-            if model.awaiting == .completion {
-                Returning { await model.returnedFromTerminal() }
-            } else {
-                LabeledContent("Tab completion for mo") {
-                    Button("Set Up in Terminal…") { model.open(.completion) }
-                        .help("Opens Terminal running “\(model.commandLine(for: .completion))”, which edits your shell’s config file")
-                }
-            }
-        } header: {
-            Text("Shell Completion")
-        } footer: {
-            Text("A Terminal feature; it does nothing for dig.")
         }
     }
 
@@ -298,26 +278,26 @@ struct MaintenanceView: View {
         Section {
             switch model.removePreview {
             case .idle, .loading:
-                Busy(text: "Asking Mole what it would remove…")
+                Busy(text: "Checking what would be removed…")
             case .failed(let message):
                 Failure(message: message)
             case .loaded(let text):
-                DisclosureGroup("What Mole Would Remove") {
+                DisclosureGroup("What Would Be Removed") {
                     MonoBlock(text: text)
                 }
             }
             if model.awaiting == .remove {
                 Returning { await model.returnedFromTerminal() }
             } else {
-                LabeledContent("Uninstall Mole and its caches") {
-                    Button("Remove Mole…", role: .destructive) { confirmingRemove = true }
-                        .help("Asks first, then opens Terminal running “\(model.commandLine(for: .remove))”")
+                LabeledContent("Remove the cleanup engine and its caches") {
+                    Button("Remove…", role: .destructive) { confirmingRemove = true }
+                        .help("Asks first, then opens Terminal")
                 }
             }
         } header: {
-            Text("Remove Mole")
+            Text("Remove Cleanup Engine")
         } footer: {
-            Text("dig can’t work without Mole. Mole only removes itself from a real terminal, where it asks you to confirm.")
+            Text("dig can’t work without it.")
         }
     }
 }

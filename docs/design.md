@@ -78,7 +78,7 @@ levels, succinct labels):
 | — | Burrow |
 | Free Up Space | Clean, Purge, Installers, Apps |
 | Inspect | Analyze, History |
-| Maintain | Optimize, Mole |
+| Maintain | Optimize, Maintenance |
 
 Icons take the accent colour, so a person who sets a system accent colour sees
 theirs. A section with work running shows a small spinner; a section with
@@ -94,7 +94,7 @@ reclaimable space found shows it as a badge.
 | Analyze | `chart.pie` |
 | History | `clock.arrow.circlepath` |
 | Optimize | `wand.and.stars` |
-| Mole | `wrench.and.screwdriver` |
+| Maintenance | `wrench.and.screwdriver` |
 
 The menu bar item uses `mountain.2.fill` — a soil mound, legible at 16pt.
 
@@ -225,6 +225,16 @@ sounds excited about it.
 - Name the failure honestly — "Clean Didn’t Finish" — then the actual error.
 - No exclamation marks. No "Oops". No celebration of deletion.
 - Curly quotes and apostrophes in all user-facing text.
+- **Never name Mole or `mo` in the interface** (owner's requirement,
+  2026-11-12). Mole is a prerequisite, not part of the product. Say what
+  happens ("Listing what would be removed"), not who does it. Where the engine
+  itself must be referred to — installing, updating or removing it — call it
+  "the cleanup engine"; the only places its name appears are the `brew install
+  mole` command and the licence credit in About, which GPL and Mole's trademark
+  policy require. Advice from the CLI addressed to a terminal user ("run mo …
+  --debug") is filtered out before display (`AppUninstaller.mentionsCLI`).
+- **Nothing a person can do in dig opens Terminal** — the goal; see
+  progress.md for the commands not yet moved in-app.
 
 ## Accessibility
 

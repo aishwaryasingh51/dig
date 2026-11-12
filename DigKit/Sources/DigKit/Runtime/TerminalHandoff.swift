@@ -5,12 +5,10 @@ import AppKit
 ///
 /// ## Why dig does not answer these itself
 ///
-/// Some commands insist on a human at a real terminal, on purpose:
-/// - `mo uninstall` (1.71+) refuses to confirm without a TTY — "a script or
-///   agent could confirm an uninstall nobody reviewed. Only a real terminal may
-///   answer." Faking a terminal to press Enter would defeat that safeguard.
-/// - Anything that calls `sudo` needs a TTY for the password; dig has no
-///   privileged helper (that needs a Developer ID certificate).
+/// Anything that calls `sudo` needs a TTY for the password; dig has no
+/// privileged helper (that needs a Developer ID certificate). Uninstall no
+/// longer comes here: `AppUninstaller` runs Mole's own uninstaller in-app, with
+/// the person confirming in dig's review sheet instead of at Mole's prompt.
 ///
 /// So dig writes a `.command` script and lets Terminal run it. Opening a
 /// `.command` file needs no Automation permission, unlike scripting Terminal

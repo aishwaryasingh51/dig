@@ -99,12 +99,12 @@ final class RuntimeState {
             case .nothingToDo:
                 break
             case .restored:
-                recoveryNotice = "dig restored your Mole whitelist after an interrupted cleanup."
+                recoveryNotice = "dig restored your list of protected caches after an interrupted cleanup."
             case .strippedManagedBlock:
-                recoveryNotice = "dig removed leftover entries from your Mole whitelist after an interrupted cleanup."
+                recoveryNotice = "dig removed leftover entries from your list of protected caches after an interrupted cleanup."
             }
         } catch {
-            recoveryNotice = "dig could not fully restore your Mole whitelist: \(error)"
+            recoveryNotice = "dig could not fully restore your list of protected caches: \(error)"
         }
     }
 }
@@ -116,9 +116,9 @@ private struct MissingCLIView: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label("dig Needs Mole", systemImage: "shippingbox")
+            Label("Finish Setting Up dig", systemImage: "shippingbox")
         } description: {
-            Text("dig is a front end for Mole, the open-source cleanup tool that does the actual scanning and removing. Install it with Homebrew:")
+            Text("dig needs its open-source cleanup engine to scan and remove files. Install it with Homebrew:")
             Text(Self.command)
                 .font(.body.monospaced())
                 .textSelection(.enabled)
@@ -153,7 +153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.alertStyle = .warning
         alert.messageText = "\(section.title) is still running"
         alert.informativeText = section == .clean
-            ? "Quitting stops the clean partway through. Mole may already have removed some items; dig will put your whitelist back before it quits."
+            ? "Quitting stops the clean partway through. Some items may already be removed; dig will put your protected caches back before it quits."
             : "Quitting stops it partway through. Anything already done stays done."
         alert.addButton(withTitle: "Keep Running")
         alert.addButton(withTitle: "Stop and Quit")

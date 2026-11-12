@@ -62,15 +62,15 @@ private struct GeneralPane: View {
                     Text(MoleCompatibility.testedSeries.map { $0 + ".x" }.joined(separator: ", "))
                 }
             } header: {
-                Text("Mole")
+                Text("Cleanup Engine")
             } footer: {
-                Text("Update Mole with “brew upgrade mole”, or from the Mole section. dig never runs “mo update”, which would fight Homebrew.")
+                Text("Update it from the Maintenance section.")
             }
 
             Section {
                 Toggle("Detailed logs during Clean and Optimize", isOn: $debugLogging)
             } footer: {
-                Text("Passes Mole’s --debug, so the live log shows each step in detail.")
+                Text("The live log shows each step in detail.")
             }
 
             Section("This Mac") {
@@ -115,7 +115,7 @@ private struct AlertsPane: View {
             } header: {
                 Text("High CPU")
             } footer: {
-                Text("Mole watches for these. 100% is one full core. Burrow shows any it raises.")
+                Text("100% is one full core. Burrow shows any it raises.")
             }
         }
         .formStyle(.grouped)

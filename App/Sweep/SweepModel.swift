@@ -38,7 +38,7 @@ final class SweepModel {
         var explanation: String {
             switch self {
             case .artifacts:
-                "Build folders your tools can regenerate — node_modules, .build, target and the rest of Mole’s list — found inside project folders."
+                "Build folders your tools can regenerate — node_modules, .build, target and the rest — found inside project folders."
             case .installers:
                 "Disk images, packages and installer archives (.dmg, .pkg, .iso, .xip, .zip) left behind after installing."
             }

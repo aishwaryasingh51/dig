@@ -138,34 +138,23 @@ struct LiveCLITests {
         #expect(!log.logs.operations.isEmpty)
     }
 
-    /// Mole 1.71 ends a non-interactive dry run with exit 4 ("the list above
-    /// is the plan"), which dig used to report as a failure.
-    @Test("uninstall preview succeeds and changes nothing")
-    func uninstallPreview() async throws {
-        // Sandbox HOME: Mole logs every dry run to ~/Library/Logs/mole, and a
-        // test must not fill the user's History. Apps still come from
-        // /Applications.
+    /// The uninstall plan runs Mole's own scan and stops before its prompt.
+    /// It must never remove anything.
+    @Test("an uninstall plan for a real app changes nothing")
+    func uninstallPlanIsReadOnly() async throws {
+        // Sandbox HOME: Mole logs to ~/Library/Logs/mole, and a test must not
+        // fill the user's History. Apps still come from /Applications.
         let home = FileManager.default.temporaryDirectory.appending(path: "dig-un-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: home) }
-        let client = MoleClient(executable: try #require(MoleLocator().locate()).executable, home: home)
-        let apps = try await client.appInventory()
-        let app = try #require(apps.first { !$0.isHomebrew } ?? apps.first)
+        let executable = try #require(MoleLocator().locate()).executable
+        let apps = try await MoleClient(executable: executable, home: home).appInventory()
+        let app = try #require(apps.first { !$0.isHomebrew && $0.path.hasPrefix("/Applications/") } ?? apps.first)
 
-        let preview = try await client.uninstallPreview(app)
-        #expect(preview.contains("Files to be removed") || preview.contains("DRY RUN"))
-        #expect(FileManager.default.fileExists(atPath: app.path), "a preview removed the app")
-    }
-
-    @Test("the uninstall handed to Terminal is exactly Mole's command")
-    func uninstallArguments() {
-        var app = AppInventoryItem()
-        app.name = "Local Send"; app.uninstallName = "localsend"
-        #expect(MoleClient.uninstallArguments(app) == ["uninstall", "localsend"])
-        #expect(MoleClient.uninstallArguments(app, permanent: true) == ["uninstall", "localsend", "--permanent"])
-        #expect(MoleClient.uninstallArguments(app, withData: true) == ["uninstall", "localsend", "--with-data"])
-        app.uninstallName = ""
-        #expect(MoleClient.uninstallArguments(app) == ["uninstall", "Local Send"])
+        let plan = try await AppUninstaller(executable: executable, home: home).plan(for: app.path)
+        #expect(plan.appPath == app.path)
+        #expect(plan.canUninstall || plan.officialUninstaller != nil || plan.cannotRemoveSafely)
+        #expect(FileManager.default.fileExists(atPath: app.path), "a plan removed the app")
     }
 
     @Test("an external clean names the volume without a trailing slash")

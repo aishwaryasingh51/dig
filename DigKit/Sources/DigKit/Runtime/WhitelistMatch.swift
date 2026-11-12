@@ -33,15 +33,15 @@ public enum WhitelistMatch {
     /// "keep" a row whose path would be rejected. Mirrors the checks in
     /// `load_mole_whitelist` (`lib/core/base.sh`).
     public static func rejectionReason(_ pattern: String) -> String? {
-        if pattern.contains("..") { return "Mole refuses whitelist entries containing “..”." }
+        if pattern.contains("..") { return "Entries containing “..” can’t be protected." }
         if pattern.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) {
-            return "Mole refuses whitelist entries containing control characters."
+            return "Entries containing control characters can’t be protected."
         }
-        guard pattern.hasPrefix("/") else { return "Mole only accepts absolute paths." }
-        if pattern.contains("//") { return "Mole refuses whitelist entries with consecutive slashes." }
+        guard pattern.hasPrefix("/") else { return "Only absolute paths can be protected." }
+        if pattern.contains("//") { return "Entries with consecutive slashes can’t be protected." }
         let system = ["/System", "/bin", "/sbin", "/usr/bin", "/usr/sbin", "/etc", "/var/db"]
         if pattern == "/" || system.contains(where: { pattern == $0 || pattern.hasPrefix($0 + "/") }) {
-            return "Mole refuses to whitelist protected system paths."
+            return "Protected system paths can’t be added."
         }
         return nil
     }

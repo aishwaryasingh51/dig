@@ -181,14 +181,14 @@ struct OptimizeView: View {
             Button { showingWhitelist = true } label: {
                 Label("Skipped Steps…", systemImage: "hand.raised")
             }
-            .help("Choose maintenance steps Mole should skip")
+            .help("Choose maintenance steps to skip")
         }
 
         ToolbarItem {
             Button { model.runWithAdminInTerminal() } label: {
                 Label("Run in Terminal with Administrator Access…", systemImage: "terminal")
             }
-            .help("Opens Terminal running “mo optimize”, which asks for your password and includes the system steps")
+            .help("Opens Terminal, which asks for your password and includes the system steps")
         }
 
         ToolbarSpacer(.fixed)
@@ -215,7 +215,7 @@ struct OptimizeView: View {
             Label("Refresh Caches and Services", systemImage: "wand.and.stars")
         } description: {
             Text("Flushes DNS, rebuilds icon and Quick Look caches, repairs file associations and optimizes system databases.")
-            Text("Here, steps that need administrator access are skipped. To include them, run it in Terminal, where Mole asks for your password.")
+            Text("Here, steps that need administrator access are skipped. To include them, run it in Terminal, where it asks for your password.")
                 .font(.callout)
             if let error = model.handoffError {
                 Text(error).font(.callout).foregroundStyle(.red)

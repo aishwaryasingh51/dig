@@ -354,7 +354,7 @@ private struct IdleState: View {
             Button("Whole Mac", action: overview)
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
-                .help("Mole’s overview of the biggest places on this Mac")
+                .help("An overview of the biggest places on this Mac")
             Button("Home Folder") { start(URL(filePath: NSHomeDirectory())) }
             Button("Choose Folder…") { LocationMenu.chooseFolder(then: start) }
         }
@@ -368,7 +368,7 @@ private struct PartialNotice: View {
         Notice(
             kind: .info,
             title: "Some folders couldn’t be read",
-            message: "Sizes are a lower bound. Give dig Full Disk Access to let Mole see everything."
+            message: "Sizes are a lower bound. Give dig Full Disk Access to see everything."
         ) {
             Button("Open Privacy Settings…") {
                 if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
@@ -400,7 +400,7 @@ private struct OverviewTable: View {
                 table(overview)
             }
         } else {
-            LoadingState(title: "Measuring This Mac", detail: "Mole is sizing the biggest places on this Mac. This takes about half a minute.")
+            LoadingState(title: "Measuring This Mac", detail: "Sizing the biggest places on this Mac. This takes about half a minute.")
         }
     }
 
@@ -413,7 +413,7 @@ private struct OverviewTable: View {
                     if entry.isInsight {
                         Image(systemName: "lightbulb.fill")
                             .foregroundStyle(.orange)
-                            .help("Mole calls this out as worth a look")
+                            .help("Worth a look")
                             .accessibilityLabel("Worth a look")
                     }
                 }

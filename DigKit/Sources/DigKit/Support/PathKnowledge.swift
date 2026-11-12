@@ -180,7 +180,7 @@ public enum PathKnowledge {
             // real state, not just disposable data, so dig does not claim this
             // is regenerable — only that Mole flagged this particular path.
             return PathExplanation(
-                "Support files for \(appName(in: p) ?? "an app"). Mole flagged this specific path as cleanable, but Application Support also holds settings and saved data.",
+                "Support files for \(appName(in: p) ?? "an app"). This specific path was flagged as cleanable, but Application Support also holds settings and saved data.",
                 after: "Depends on what the app keeps here. Worth checking if this app's state matters to you.",
                 .inferred)
         }

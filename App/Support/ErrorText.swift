@@ -12,26 +12,26 @@ enum ErrorText {
         case let error as MoleError:
             switch error {
             case .cliNotFound:
-                return "dig can’t find the Mole command. Install it with “brew install mole”, then try again."
+                return "dig’s cleanup engine isn’t installed. Install it with “brew install mole”, then try again."
             case .launchFailed(let detail):
-                return "dig couldn’t start Mole (\(detail)). Check that “mo --version” works in Terminal; reinstalling with “brew reinstall mole” usually fixes it."
+                return "dig couldn’t start its cleanup engine (\(detail)). Reinstalling it with “brew reinstall mole” usually fixes this."
             case .commandFailed(let code, let stderr):
                 let detail = lastMeaningfulLine(stderr)
-                return "Mole stopped with an error (exit \(code))"
-                    + (detail.map { ": \($0)" } ?? ".")
-                    + " Running the same command in Terminal shows the full message."
+                return "That didn’t finish (error \(code))" + (detail.map { ": \($0)" } ?? ".")
             case .malformedJSON:
-                return "Mole replied in a form dig doesn’t understand — usually a Mole release newer than this dig. Check for a dig update."
+                return "dig’s cleanup engine replied in a form dig doesn’t understand — usually because it’s newer than this dig. Check for a dig update."
             }
         case let error as MoleScanner.ScannerError:
             switch error {
             case .libexecNotFound:
-                return "dig can’t find Mole’s support files next to the “mo” command. Reinstalling with “brew reinstall mole” restores them."
+                return "Part of dig’s cleanup engine is missing. Reinstalling it with “brew reinstall mole” restores it."
             case .bridgeMissing:
-                return "Part of dig is missing from the app (its Mole bridge script). Reinstall dig."
+                return "Part of dig is missing from the app. Reinstall dig."
             case .failed(let stderr):
-                return "Mole’s scan didn’t finish" + (lastMeaningfulLine(stderr).map { ": \($0)" } ?? ".") + " Try again; if it keeps failing, run the matching mo command in Terminal to see why."
+                return "The scan didn’t finish" + (lastMeaningfulLine(stderr).map { ": \($0)" } ?? ".") + " Try again."
             }
+        case let error as AppUninstaller.UninstallError:
+            return error.description
         case let error as TerminalHandoff.HandoffError:
             return error.description
         case is CancellationError:
@@ -41,7 +41,7 @@ enum ErrorText {
         }
     }
 
-    /// The last non-empty stderr line, which is where Mole puts the reason.
+    /// The last non-empty stderr line, which is where the CLI puts the reason.
     private static func lastMeaningfulLine(_ text: String) -> String? {
         text.strippingANSI()
             .split(separator: "\n")

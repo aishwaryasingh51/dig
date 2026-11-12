@@ -120,7 +120,7 @@ struct HistoryView: View {
                     get: { model.limit ?? 0 },
                     set: { model.limit = $0 == 0 ? nil : $0; Task { await model.load() } }
                 )) {
-                    Text("Mole’s Default").tag(0)
+                    Text("Default").tag(0)
                     ForEach(HistoryModel.limits, id: \.self) { Text("Latest \($0)").tag($0) }
                 }
                 .pickerStyle(.inline)
@@ -131,12 +131,12 @@ struct HistoryView: View {
             } label: {
                 Label("View Options", systemImage: "line.3.horizontal.decrease")
             }
-            .help("How many entries Mole returns, and whether to list dry runs")
+            .help("How many entries to show, and whether to list dry runs")
 
             Button { Task { await model.load() } } label: {
                 Label("Refresh", systemImage: "arrow.clockwise")
             }
-            .help("Read Mole’s history again (⌘R)")
+            .help("Read the history again (⌘R)")
         }
     }
 

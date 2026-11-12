@@ -5,9 +5,10 @@ import DigKit
 
 /// Drives the app inventory and uninstall flow.
 ///
-/// Uninstalling is always preceded by a dry run the user has to confirm. Mole
-/// removes an app *plus* its scattered leftovers, so the preview is the only
-/// place the user finds out what else is going.
+/// Uninstalling always starts from a plan the person reviews: the uninstaller
+/// removes an app *plus* its scattered leftovers, so the plan is the only place
+/// they find out what else is going. The removal runs in dig and is bound to
+/// that plan — if what would be removed changes, it is refused.
 @Observable
 @MainActor
 final class AppsModel {
@@ -22,11 +23,10 @@ final class AppsModel {
     /// Where the uninstall flow has got to for the selected app.
     enum Removal: Equatable {
         case none
-        case previewing
-        /// Dry-run output, shown verbatim for confirmation.
-        case preview(String)
-        /// Terminal is open on `mo uninstall`; the user confirms there.
-        case handedOff(String)
+        case planning
+        case review(AppUninstaller.Plan)
+        case removing(AppUninstaller.Plan)
+        case done(AppUninstaller.Plan, AppUninstaller.Outcome)
         case failed(String)
     }
 
@@ -37,10 +37,12 @@ final class AppsModel {
     var search = ""
 
     private let client: MoleClient
+    private let uninstaller: AppUninstaller
     let gate: OperationGate
 
     init(client: MoleClient, gate: OperationGate) {
         self.client = client
+        self.uninstaller = AppUninstaller(executable: client.executable)
         self.gate = gate
     }
 
@@ -75,69 +77,80 @@ final class AppsModel {
 
     // MARK: - Uninstall
 
-    /// Opt-in: Mole deletes instead of moving to the Trash (`--permanent`).
-    var permanentDelete = false
-    /// Opt-in: `--with-data`, preselecting the app's personal data.
-    var includePersonalData = false
+    /// Opt-in: delete instead of moving to the Trash. Changing it re-plans,
+    /// because what needs administrator access differs between the two.
+    var permanentDelete = false {
+        didSet {
+            guard permanentDelete != oldValue, let app = selected else { return }
+            Task { await plan(app, keepingChoices: true) }
+        }
+    }
+    /// Personal-data paths the person chose to remove. Empty by default: the
+    /// uninstaller keeps personal data unless asked.
+    var chosenData: Set<String> = []
+    /// Asked for only when the plan needs administrator access; cleared as
+    /// soon as it has been used.
+    var adminPassword = ""
 
-    /// Step one: always a dry run. Nothing is removed here.
+    /// Step one: the plan. Nothing is removed here.
     func preview(_ app: AppInventoryItem) async {
         selected = app
-        permanentDelete = false
-        includePersonalData = false
-        removal = .previewing
+        chosenData = []
+        adminPassword = ""
+        if permanentDelete {
+            permanentDelete = false   // re-plans via didSet
+        } else {
+            await plan(app, keepingChoices: false)
+        }
+    }
+
+    private func plan(_ app: AppInventoryItem, keepingChoices: Bool) async {
+        removal = .planning
         do {
-            let output = try await client.uninstallPreview(app)
-            removal = .preview(output.strippingANSI())
+            let plan = try await uninstaller.plan(for: app.path, mode: permanentDelete ? .permanent : .trash)
+            guard selected?.path == app.path else { return }
+            if keepingChoices {
+                chosenData.formIntersection(plan.personalData.map(\.path))
+            }
+            removal = .review(plan)
         } catch {
+            guard selected?.path == app.path else { return }
             removal = .failed(ErrorText.describe(error))
         }
     }
 
-    /// The dry-run text being reviewed, or "".
-    var preview: String {
-        if case .preview(let text) = removal { return text }
-        return ""
+    var reviewedPlan: AppUninstaller.Plan? {
+        if case .review(let plan) = removal { return plan }
+        return nil
     }
 
-    /// The command Terminal will run, shown to the user before it opens.
-    var handoffLine: String? {
-        guard let app = selected else { return nil }
-        return TerminalHandoff.displayLine(
-            executable: client.executable,
-            arguments: MoleClient.uninstallArguments(app, permanent: permanentDelete, withData: includePersonalData)
-        )
+    var canConfirm: Bool {
+        guard let plan = reviewedPlan, plan.canUninstall, gate.isAvailable(to: .apps) else { return false }
+        return !plan.needsAdmin || !adminPassword.isEmpty
     }
 
-    /// Step two, only reachable from a preview the user has seen. Mole asks for
-    /// the final confirmation in a real terminal and will not accept it from
-    /// dig, so this opens Terminal with exactly the previewed command.
+    /// Step two, only reachable from a plan the person has seen.
     func confirmRemoval() {
-        guard case .preview = removal, let app = selected else { return }
-        Task {
+        guard canConfirm, let plan = reviewedPlan else { return }
+        let data = chosenData
+        let password = adminPassword
+        adminPassword = ""
+        gate.start(.apps) { [self] in
+            removal = .removing(plan)
             do {
-                try await TerminalHandoff.open(
-                    executable: client.executable,
-                    arguments: MoleClient.uninstallArguments(app, permanent: permanentDelete, withData: includePersonalData),
-                    title: "Uninstall \(app.name)"
-                )
-                removal = .handedOff(app.name)
+                let outcome = try await uninstaller.uninstall(plan, removingData: data, password: password)
+                removal = .done(plan, outcome)
+                await load()
             } catch {
                 removal = .failed(ErrorText.describe(error))
             }
         }
     }
 
-    /// The user is back from Terminal: the app list may have changed.
-    func returnedFromTerminal() async {
-        removal = .none
-        selected = nil
-        await load()
-    }
-
     func cancelRemoval() {
+        if case .removing = removal { return }
         removal = .none
         selected = nil
+        adminPassword = ""
     }
 }
-

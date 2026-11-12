@@ -48,12 +48,12 @@ public enum MoleError: Error, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case .launchFailed(let m): "Could not launch the Mole CLI: \(m)"
+        case .launchFailed(let m): "Could not launch the cleanup engine: \(m)"
         case .commandFailed(let code, let err):
-            "Mole exited with code \(code)" + (err.isEmpty ? "" : ": \(err)")
+            "The cleanup engine exited with code \(code)" + (err.isEmpty ? "" : ": \(err)")
         case .malformedJSON(_, let preview):
-            "Mole returned output dig could not read. First bytes: \(preview)"
-        case .cliNotFound: "The Mole CLI could not be found."
+            "The cleanup engine returned output dig could not read. First bytes: \(preview)"
+        case .cliNotFound: "The cleanup engine could not be found."
         }
     }
 }

@@ -133,7 +133,7 @@ cd DigKit && swift test
 
 # Live clean tests, opt-in (~150s: each dry run scans system paths too).
 # Run before touching anything in the clean path.
-cd DigKit && DIG_LIVE_CLEAN_TESTS=1 swift test --filter "WhitelistLiveTests|ExternalCleanLiveTests"
+cd DigKit && DIG_LIVE_CLEAN_TESTS=1 swift test --filter "WhitelistLiveTests|ExternalCleanLiveTests|UninstallLiveTests"
 # or everything at once: scripts/check.sh --live
 ```
 
@@ -301,6 +301,14 @@ Every section publishes its toolbar's commands with
 (`SectionCommands`) renders, giving ⌘R and ⌘⌫ their meaning per section. A new
 toolbar button without a matching `SectionAction` is missing from the menu bar.
 
+### 11. The interface never names Mole, and never sends a person to Terminal
+
+Owner's requirement. Mole is a prerequisite, not the product: no "Mole" or `mo`
+in any user-facing string (including errors built from DigKit descriptions and
+bridge stderr). The only exceptions are `brew install mole` and the About
+credit. Every feature runs in-app; the remaining `TerminalHandoff` users are a
+tracked gap in progress.md, not a pattern to copy.
+
 ## CLI quirks worth knowing
 
 - **`analyze` needs its flag before the path.** `mo analyze --json ~/Documents`
@@ -308,10 +316,28 @@ toolbar button without a matching `SectionAction` is missing from the menu bar.
   stops parsing at the first non-flag argument.
 - **`uninstall` refuses to confirm without a real terminal** (Mole 1.71+): "a
   script or agent could confirm an uninstall nobody reviewed. Only a real
-  terminal may answer." Piping `"y\n"` (which worked on 1.48) removes nothing.
-  dig previews with `--dry-run` — which exits **4** on success — then hands the
-  real command to Terminal via `TerminalHandoff`. Do not fake a TTY to get
-  round this; it is a deliberate upstream safeguard.
+  terminal may answer." Piping `"y\n"` removes nothing, and faking a TTY is
+  not the answer. dig uninstalls **in-app** (the owner requires it; Terminal
+  is not acceptable): the bridge's `uninstall-plan` / `uninstall-run` source
+  `bin/uninstall.sh` and call Mole's `batch_uninstall_applications`, overriding
+  only `_batch_preview_and_confirm` (the prompt) and `_batch_render_summary`
+  (to emit records). The person confirms in dig's sheet against Mole's own
+  plan. Rules that keep this honest:
+  - The run is **bound to the reviewed plan**: `uninstall-plan` returns a
+    SHA-256 over every kind+path it showed; `uninstall-run` rescans and
+    refuses (exit 9, "has changed since you reviewed it") if it differs.
+  - The app is matched by **exact bundle path** from Mole's scan, never by
+    `match_apps_by_name`, which fuzzy-matches.
+  - Personal data stays opt-in, as in Mole; only paths Mole itself offered can
+    be chosen (`onlyOfferedDataRemovable`).
+  - Sourcing `uninstall.sh` turns on `set -e` and replaces the EXIT trap; the
+    bridge restores `dig_cleanup`. Mole's terminal output goes to /dev/null,
+    records to fd 3.
+  - Admin access uses Mole's `ensure_sudo_session_with_password`, with the
+    password from the sheet on stdin. ⚠️ Not yet verified live — sudo without
+    a TTY keys its timestamp by parent PID, and Mole's Homebrew path notes
+    nested sudo wants a tty.
+  Re-check the overridden functions' contracts on every Mole update.
 - **Commands needing a person or `sudo` go through `TerminalHandoff`**, which
   writes a `.command` script (no Automation permission needed) that prints the
   exact command line before running it.
@@ -319,8 +345,9 @@ toolbar button without a matching `SectionAction` is missing from the menu bar.
   against; `MoleCompatibilityTests` fails when the installed CLI moves outside
   it — re-run the live suites and re-audit before widening it.
 - **`purge` and `installer` are TUI-locked** — paginated menus on `/dev/tty`,
-  no `--json`, no `--yes`. dig enumerates them via `--dry-run` and does its own
-  deletion. These are the only places dig deletes.
+  no `--json`, no `--yes`. dig enumerates them via the bridge and removes with
+  `mole_delete`. Uninstall is the only other place dig removes files itself,
+  and it does so through Mole's batch uninstaller.
 - **`status --watch` emits compact NDJSON**; one-shot `status` emits indented
   JSON. Line-splitting applies only to the former.
 - **`purge` and `installer` cannot be enumerated from the CLI**, but their logic

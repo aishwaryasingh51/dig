@@ -103,41 +103,6 @@ public struct MoleClient: Sendable {
         if path.count > 1, path.hasSuffix("/") { path.removeLast() }
         return ["clean", "--external", path]
     }
-
-    // MARK: - Uninstall
-
-    /// What removing one app would delete, as Mole describes it. Nothing is
-    /// removed.
-    ///
-    /// Passing the app name skips Mole's interactive selector. Mole 1.71 ends a
-    /// non-interactive dry run with exit 4 — "the list above is the plan" — so
-    /// that counts as success here.
-    public func uninstallPreview(_ item: AppInventoryItem) async throws -> String {
-        let output = try await MoleProcess.run(
-            invocation(Self.uninstallArguments(item) + ["--dry-run"])
-        )
-        guard output.exitCode == 0 || output.exitCode == 4 else {
-            throw MoleError.commandFailed(exitCode: output.exitCode, stderr: output.stderr)
-        }
-        return output.stdoutText
-    }
-
-    /// The real uninstall, to run in Terminal via ``TerminalHandoff``.
-    ///
-    /// dig cannot run this itself: since 1.71 Mole refuses to confirm an
-    /// uninstall without a real terminal ("Only a real terminal may answer"),
-    /// so that nobody's script confirms a removal nobody reviewed. Piping
-    /// `"y\n"`, which worked on 1.48, now removes nothing. The user confirms in
-    /// Terminal, against the same list dig previewed.
-    /// - Parameter withData: `--with-data` preselects the app's personal data
-    ///   (Mole keeps it by default); the user can still keep any of it at the
-    ///   Terminal prompt.
-    public static func uninstallArguments(
-        _ item: AppInventoryItem, permanent: Bool = false, withData: Bool = false
-    ) -> [String] {
-        let name = item.uninstallName.isEmpty ? item.name : item.uninstallName
-        return ["uninstall", name] + (permanent ? ["--permanent"] : []) + (withData ? ["--with-data"] : [])
-    }
 }
 
 extension Duration {

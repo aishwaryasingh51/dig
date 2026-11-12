@@ -36,7 +36,7 @@ points somewhere true beats a table that quietly is not.
 | **Burrow** | Live dashboard — processor, memory, disk, network, battery, busiest processes |
 | **Clean** | Preview every cache Mole would remove, untick what you want to keep, then clean |
 | **Analyze** | Disk treemap where area is size; Mole's whole-Mac overview; external volumes |
-| **Apps** | Installed apps with sizes; Mole's preview, then confirm in Terminal |
+| **Apps** | Installed apps with sizes; review what goes, then uninstall in the app |
 | **Purge** | Build artifacts in your project folders — `node_modules`, `.build`, `target` and the rest of Mole's list |
 | **Installers** | Leftover `.dmg`, `.pkg`, `.iso`, `.xip` and installer `.zip` files |
 | **Optimize** | Refresh caches, flush DNS, repair file associations |
@@ -63,9 +63,11 @@ Things worth knowing if you work on this — the full list is in
   driven without a terminal, so `mole-bridge.sh` sources Mole's libraries and
   calls its scan, whitelist and `mole_delete` routines. No cleaning policy
   lives in dig.
-- **Some commands need a person at a terminal.** Mole refuses to confirm an
-  uninstall without one, and anything using `sudo` needs a password prompt.
-  dig opens Terminal on the exact command and shows it first.
+- **Uninstall runs in dig too.** Mole's `mo uninstall` takes its confirmation
+  only from a real terminal; dig runs the same uninstaller through the bridge
+  and the person confirms in dig's review sheet instead.
+- **A few maintenance commands still use Terminal** (Touch ID, slim, updating
+  or removing the engine, Optimize's admin steps) — being moved in-app.
 
 ## Safety
 

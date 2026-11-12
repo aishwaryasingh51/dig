@@ -36,9 +36,9 @@ public struct MoleWhitelist: Sendable {
         public var explanation: String {
             switch self {
             case .clean:
-                "Caches Mole will leave alone during a clean. Useful for anything expensive to rebuild — model downloads, dependency caches, build outputs you rely on."
+                "Caches left alone during a clean. Useful for anything expensive to rebuild — model downloads, dependency caches, build outputs you rely on."
             case .optimize:
-                "Maintenance steps Mole will skip when you run Optimize."
+                "Maintenance steps skipped when you run Optimize."
             }
         }
     }

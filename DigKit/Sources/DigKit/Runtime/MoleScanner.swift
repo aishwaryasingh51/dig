@@ -114,11 +114,11 @@ public struct MoleScanner: Sendable {
         public var description: String {
             switch self {
             case .libexecNotFound:
-                "dig could not find Mole's support files next to the `mo` command."
+                "dig could not find its cleanup engine’s support files."
             case .bridgeMissing:
-                "dig's Mole bridge script is missing from the app bundle."
+                "Part of dig is missing from the app bundle."
             case .failed(let message):
-                "Mole's scan did not complete: \(message)"
+                "The scan did not complete: \(message)"
             }
         }
     }
@@ -240,7 +240,7 @@ public struct MoleScanner: Sendable {
         try await invoke(arguments, stdin: stdin).stdoutText
     }
 
-    private func invoke(_ arguments: [String], stdin: String?) async throws -> MoleOutput {
+    func invoke(_ arguments: [String], stdin: String?, allowFailure: Bool = false) async throws -> MoleOutput {
         guard let libexec = locateLibexec() else { throw ScannerError.libexecNotFound }
         guard let bridge = Self.bridgeURL else { throw ScannerError.bridgeMissing }
         let output = try await MoleProcess.run(
@@ -251,7 +251,7 @@ public struct MoleScanner: Sendable {
                 standardInput: stdin
             )
         )
-        guard output.succeeded else { throw ScannerError.failed(output.stderr) }
+        guard output.succeeded || allowFailure else { throw ScannerError.failed(output.stderr) }
         return output
     }
 
@@ -261,7 +261,10 @@ public struct MoleScanner: Sendable {
     /// then be reported as removed while the file stays on disk. Dropping it
     /// fails toward leaving things alone.
     private func records(_ arguments: String..., stdin: String? = nil) async throws -> [String] {
-        let output = try await invoke(arguments, stdin: stdin)
-        return output.stdout.split(separator: 0).compactMap { String(data: Data($0), encoding: .utf8) }
+        Self.records(in: try await invoke(arguments, stdin: stdin))
+    }
+
+    static func records(in output: MoleOutput) -> [String] {
+        output.stdout.split(separator: 0).compactMap { String(data: Data($0), encoding: .utf8) }
     }
 }
