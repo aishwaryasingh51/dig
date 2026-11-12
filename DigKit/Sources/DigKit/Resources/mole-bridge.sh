@@ -370,8 +370,9 @@ uninstall-plan|uninstall-run)
     #
     #   uninstall-plan <app-path> <trash|permanent>
     #   uninstall-run  <app-path> <trash|permanent>
-    #       stdin, NUL-separated: plan fingerprint, admin password (may be
-    #       empty), then the personal-data paths the person chose to remove.
+    #       stdin, NUL-separated: plan fingerprint, then the personal-data
+    #       paths the person chose to remove. A plan that needs administrator
+    #       access is run under dig-admin.sh, which has already authenticated.
     #
     # Records out, NUL-terminated: <kind>\t<kb>\t<value>.
     target="${3:?app path required}"
@@ -385,11 +386,10 @@ uninstall-plan|uninstall-run)
     MOLE_UNINSTALL_WITH_DATA=0
     MOLE_UNINSTALL_FAILED_APPS=0
 
-    dig_expected="" dig_password=""
+    dig_expected=""
     dig_selected=()
     if [ "$COMMAND" = uninstall-run ]; then
         IFS= read -r -d '' dig_expected || true
-        IFS= read -r -d '' dig_password || true
         while IFS= read -r -d '' p; do [ -n "$p" ] && dig_selected+=("$p"); done
         [ -n "$dig_expected" ] || { echo "no reviewed plan to confirm" >&2; exit 2; }
     fi
@@ -515,15 +515,15 @@ uninstall-plan|uninstall-run)
         _uninstall_apply_data_selection || return $?
 
         export MOLE_UNINSTALL_MODE=1
+        # As Mole does: one admin session before removing. Under dig-admin.sh
+        # the approval is already cached, so Mole's own request never prompts.
         if [[ "${MOLE_DRY_RUN:-0}" != "1" ]] &&
             { [[ ${#sudo_apps[@]} -gt 0 ]] || [[ ${#brew_cask_apps[@]} -gt 0 ]]; }; then
-            if [ -z "$dig_password" ] || ! ensure_sudo_session_with_password "$dig_password" "Admin required to uninstall"; then
-                dig_password=""
+            if ! sudo -n true 2>/dev/null || ! ensure_sudo_session "Admin required to uninstall"; then
                 echo "administrator access was not granted" >&2
                 return 1
             fi
         fi
-        dig_password=""
         return 0
     }
 
@@ -554,6 +554,75 @@ uninstall-plan|uninstall-run)
         [ $rc -eq 0 ] || exit 9
         [ "${MOLE_UNINSTALL_FAILED_APPS:-0}" -eq 0 ] || exit 10
     fi
+    ;;
+
+slim-scan|slim-run)
+    # Slimming universal apps with Mole's own slim.sh. `mo slim` lets a person
+    # choose apps only in its terminal menu; without one it lists and stops.
+    # dig lists them with Mole's collect_slim_candidates and runs Mole's
+    # slim_one_app on the ones chosen in dig — the same per-app routine the
+    # menu feeds, which slims a copy, verifies its signature and Gatekeeper
+    # approval, and only then swaps it in and trashes the original.
+    #
+    #   slim-scan                 records: <bytes>\t<path>\t<name>\t<running>
+    #   slim-run                  app paths on stdin, NUL-separated; records:
+    #                             slimmed\t<bytes>\t<name> | failed\t<reason>\t<name>
+    #
+    # slim.sh guards main() with MOLE_TEST_MODE; it is unset again once
+    # sourced, so nothing else runs in test mode.
+    export MOLE_CURRENT_COMMAND=slim
+    MOLE_TEST_MODE=1 source "$LIBEXEC/bin/slim.sh" >/dev/null 2>&1 \
+        || { echo "the slimmer could not be loaded" >&2; exit 3; }
+    unset MOLE_TEST_MODE
+    trap 'cleanup >/dev/null 2>&1; dig_cleanup' EXIT
+    declare -F slim_one_app >/dev/null 2>&1 || { echo "slim_one_app unavailable" >&2; exit 3; }
+
+    exec 3>&1 1>/dev/null
+    rc=0
+    slim_preflight 2>/dev/null || rc=$?
+    if [ $rc -ne 0 ]; then
+        [ $rc -eq "$SLIM_EXIT_UNSUPPORTED" ] && { echo "slimming needs an Apple silicon Mac" >&2; exit 4; }
+        echo "could not prepare to slim apps" >&2; exit 5
+    fi
+    if ! collect_slim_candidates 2>/dev/null; then
+        exit 0    # nothing to slim
+    fi
+
+    if [ "$COMMAND" = slim-scan ]; then
+        for ((i = 0; i < ${#SLIM_APP_PATHS[@]}; i++)); do
+            running=0
+            slim_app_is_running "${SLIM_APP_PATHS[i]}" && running=1
+            printf '%s\t%s\t%s\t%s\0' "${SLIM_APP_BYTES[i]}" "${SLIM_APP_PATHS[i]}" "${SLIM_APP_NAMES[i]}" "$running" >&3
+        done
+        exit 0
+    fi
+
+    # Only apps Mole offered in this fresh scan can be slimmed.
+    chosen=()
+    while IFS= read -r -d '' p; do [ -n "$p" ] && chosen+=("$p"); done
+    indices=()
+    for ((i = 0; i < ${#SLIM_APP_PATHS[@]}; i++)); do
+        for p in ${chosen[@]+"${chosen[@]}"}; do
+            [ "$p" = "${SLIM_APP_PATHS[i]}" ] && { indices+=("$i"); break; }
+        done
+    done
+    [ ${#indices[@]} -gt 0 ] || { echo "none of those apps can be slimmed now" >&2; exit 8; }
+
+    log_operation_session_start "$MOLE_CURRENT_COMMAND"
+    slim_rc=0
+    for idx in "${indices[@]}"; do
+        before=$total_slimmed
+        failed_before=${#SLIM_FAILED_REASONS[@]}
+        slim_one_app "$idx" 2>/dev/null || slim_rc=$?
+        if [ "$total_slimmed" -gt "$before" ]; then
+            printf 'slimmed\t%s\t%s\0' "${SLIM_APP_BYTES[idx]}" "${SLIM_APP_NAMES[idx]}" >&3
+        elif [ ${#SLIM_FAILED_REASONS[@]} -gt "$failed_before" ]; then
+            printf 'failed\t%s\t%s\0' "${SLIM_FAILED_REASONS[failed_before]}" "${SLIM_APP_NAMES[idx]}" >&3
+        fi
+        [ $slim_rc -eq 0 ] || break
+    done
+    log_operation_session_end "$MOLE_CURRENT_COMMAND" "$total_slimmed" "$((total_freed_bytes / 1024))" || true
+    [ $slim_rc -eq 0 ] || exit 9
     ;;
 
 *)

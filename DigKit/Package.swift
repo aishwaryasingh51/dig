@@ -12,7 +12,7 @@ let package = Package(
             name: "DigKit",
             // The bridge sources Mole's own shell libraries so dig scans and
             // removes exactly what the CLI would, rather than reimplementing it.
-            resources: [.copy("Resources/mole-bridge.sh")],
+            resources: [.copy("Resources/mole-bridge.sh"), .copy("Resources/dig-admin.sh")],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .testTarget(

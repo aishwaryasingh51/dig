@@ -59,7 +59,8 @@ public enum MoleStream {
         let errPipe = Pipe()
         process.standardOutput = outPipe
         process.standardError = errPipe
-        process.standardInput = FileHandle.nullDevice
+        let inPipe: Pipe? = invocation.standardInput == nil ? nil : Pipe()
+        process.standardInput = inPipe ?? FileHandle.nullDevice
 
         let buffer = LineBuffer()
         let stderrSink = ErrorSink()
@@ -104,6 +105,11 @@ public enum MoleStream {
 
             do {
                 try process.run()
+                if let stdin = invocation.standardInput, let inPipe {
+                    let writer = inPipe.fileHandleForWriting
+                    try? writer.write(contentsOf: Data(stdin.utf8))
+                    try? writer.close()
+                }
                 processDidStart?(process.processIdentifier)
             } catch {
                 continuation.finish(throwing: MoleError.launchFailed(error.localizedDescription))

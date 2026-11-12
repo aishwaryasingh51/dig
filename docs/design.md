@@ -233,8 +233,12 @@ sounds excited about it.
   mole` command and the licence credit in About, which GPL and Mole's trademark
   policy require. Advice from the CLI addressed to a terminal user ("run mo …
   --debug") is filtered out before display (`AppUninstaller.mentionsCLI`).
-- **Nothing a person can do in dig opens Terminal** — the goal; see
-  progress.md for the commands not yet moved in-app.
+- **Nothing a person can do in dig opens Terminal.** Administrator access is
+  asked for in dig with `AdminAccessSheet` (a short sheet before the action)
+  or `AdminPasswordField` (inline, in a review sheet). With Touch ID for sudo
+  on, the password is optional — left empty, macOS shows its own Touch ID
+  dialog when the work starts. The copy says what needs access and why, in one
+  sentence, and that the password is used once and not stored.
 
 ## Accessibility
 

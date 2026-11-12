@@ -3,10 +3,10 @@ import DigKit
 
 /// Runs `mo optimize` and streams its report.
 ///
-/// Optimize works without privileges: the system-level steps are simply skipped
-/// when there is no sudo session, exactly as `clean` degrades. That is why this
-/// ships before the privileged helper — a partial optimize is useful, and the
-/// screen says plainly which parts need more access.
+/// A real run always has administrator access, granted in dig (Touch ID or the
+/// password) through `AdminAccess`, so every step runs — Mole's system steps
+/// included — and no password dialog of Mole's own can appear. A preview needs
+/// no access.
 @Observable
 @MainActor
 final class OptimizeModel {
@@ -52,7 +52,9 @@ final class OptimizeModel {
         !isRunning && (dryRun || gate.isAvailable(to: .optimize))
     }
 
-    func run(dryRun: Bool) {
+    /// - Parameter password: required for a real run (empty lets macOS ask
+    ///   with Touch ID); ignored for a preview.
+    func run(dryRun: Bool, password: String = "") {
         guard canRun(dryRun: dryRun) else { return }
         if !dryRun, !gate.claim(.optimize, onCancel: { [weak self] in self?.stop() }) { return }
         stop()
@@ -63,13 +65,21 @@ final class OptimizeModel {
         if dryRun { arguments.append("--dry-run") }
         arguments += MoleOptions.debugArguments
 
-        let watch = MoleStream.lines(
-            MoleInvocation(
-                executable: client.executable,
-                arguments: arguments,
-                environmentOverrides: ["HOME": client.home.path(percentEncoded: false)]
-            )
+        var invocation = MoleInvocation(
+            executable: client.executable,
+            arguments: arguments,
+            environmentOverrides: ["HOME": client.home.path(percentEncoded: false)]
         )
+        if !dryRun {
+            do {
+                invocation = try AdminAccess.wrap(invocation, password: password)
+            } catch {
+                gate.release(.optimize)
+                phase = .failed(ErrorText.describe(error))
+                return
+            }
+        }
+        let watch = MoleStream.lines(invocation)
         self.watch = watch
 
         pump = Task { [weak self] in
@@ -87,6 +97,9 @@ final class OptimizeModel {
                 // the claim of a run started after it.
                 guard !Task.isCancelled else { return }
                 self?.phase = .finished(dryRun: dryRun)
+            } catch MoleError.commandFailed(AdminAccess.deniedExitCode, _) where !dryRun {
+                guard !Task.isCancelled else { return }
+                self?.phase = .failed(AdminAccess.AdminError.denied.description)
             } catch {
                 guard !Task.isCancelled else { return }
                 self?.phase = .failed(ErrorText.describe(error))
@@ -108,23 +121,7 @@ final class OptimizeModel {
 
     var isRunning: Bool { if case .running = phase { true } else { false } }
 
-    private(set) var handoffError: String?
 
-    /// The full optimize, system steps included. Mole asks for the admin
-    /// password itself, which needs a real terminal; dig has no privileged
-    /// helper, so it opens Terminal on `mo optimize`.
-    func runWithAdminInTerminal() {
-        handoffError = nil
-        Task {
-            do {
-                try await TerminalHandoff.open(
-                    executable: client.executable, arguments: ["optimize"], title: "Optimize with administrator access"
-                )
-            } catch {
-                handoffError = ErrorText.describe(error)
-            }
-        }
-    }
 }
 
 
@@ -132,6 +129,7 @@ struct OptimizeView: View {
     let client: MoleClient
     @State private var model: OptimizeModel
     @State private var showingWhitelist = false
+    @State private var askingForAccess = false
 
     init(model: OptimizeModel, client: MoleClient) {
         self.client = client
@@ -155,13 +153,24 @@ struct OptimizeView: View {
         .focusedSceneValue(\.sectionActions, [
             model.isRunning
                 ? SectionAction(title: "Stop") { model.stop() }
-                : SectionAction(title: "Optimize", isEnabled: model.canRun(dryRun: false)) { model.run(dryRun: false) },
+                : SectionAction(title: "Optimize…", isEnabled: model.canRun(dryRun: false)) { askingForAccess = true },
             SectionAction(title: "Preview", kind: .refresh, isEnabled: !model.isRunning) { model.run(dryRun: true) },
             SectionAction(title: "Skipped Steps…") { showingWhitelist = true },
-            SectionAction(title: "Run in Terminal with Administrator Access…") { model.runWithAdminInTerminal() },
         ])
         .sheet(isPresented: $showingWhitelist) {
             WhitelistView(mode: .optimize, client: client)
+        }
+        .sheet(isPresented: $askingForAccess) {
+            AdminAccessSheet(
+                title: "Optimize This Mac",
+                message: "Some steps change system settings and caches, so Optimize needs administrator access.",
+                actionTitle: "Optimize",
+                onCancel: { askingForAccess = false },
+                onConfirm: { password in
+                    askingForAccess = false
+                    model.run(dryRun: false, password: password)
+                }
+            )
         }
     }
 
@@ -184,13 +193,6 @@ struct OptimizeView: View {
             .help("Choose maintenance steps to skip")
         }
 
-        ToolbarItem {
-            Button { model.runWithAdminInTerminal() } label: {
-                Label("Run in Terminal with Administrator Access…", systemImage: "terminal")
-            }
-            .help("Opens Terminal, which asks for your password and includes the system steps")
-        }
-
         ToolbarSpacer(.fixed)
 
         if model.isRunning {
@@ -202,10 +204,10 @@ struct OptimizeView: View {
             ToolbarItemGroup(placement: .primaryAction) {
                 Button("Preview") { model.run(dryRun: true) }
                     .help("Show what Optimize would do, without changing anything")
-                Button("Optimize") { model.run(dryRun: false) }
+                Button("Optimize…") { askingForAccess = true }
                     .buttonStyle(.borderedProminent)
                     .disabled(!model.canRun(dryRun: false))
-                    .help("Run the steps that don’t need administrator access")
+                    .help("Run every step; asks for administrator access first")
             }
         }
     }
@@ -215,14 +217,11 @@ struct OptimizeView: View {
             Label("Refresh Caches and Services", systemImage: "wand.and.stars")
         } description: {
             Text("Flushes DNS, rebuilds icon and Quick Look caches, repairs file associations and optimizes system databases.")
-            Text("Here, steps that need administrator access are skipped. To include them, run it in Terminal, where it asks for your password.")
+            Text("Optimize asks for administrator access before it starts. Preview needs none.")
                 .font(.callout)
-            if let error = model.handoffError {
-                Text(error).font(.callout).foregroundStyle(.red)
-            }
         } actions: {
             Button("Preview") { model.run(dryRun: true) }
-            Button("Optimize") { model.run(dryRun: false) }
+            Button("Optimize…") { askingForAccess = true }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(!model.canRun(dryRun: false))

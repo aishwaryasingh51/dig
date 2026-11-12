@@ -240,17 +240,24 @@ public struct MoleScanner: Sendable {
         try await invoke(arguments, stdin: stdin).stdoutText
     }
 
-    func invoke(_ arguments: [String], stdin: String?, allowFailure: Bool = false) async throws -> MoleOutput {
+    /// - Parameter adminPassword: non-nil runs the bridge under
+    ///   ``AdminAccess`` (empty lets macOS ask with Touch ID).
+    func invoke(_ arguments: [String], stdin: String?, allowFailure: Bool = false, adminPassword: String? = nil) async throws -> MoleOutput {
         guard let libexec = locateLibexec() else { throw ScannerError.libexecNotFound }
         guard let bridge = Self.bridgeURL else { throw ScannerError.bridgeMissing }
-        let output = try await MoleProcess.run(
-            MoleInvocation(
-                executable: URL(filePath: "/bin/bash"),
-                arguments: [bridge.path(percentEncoded: false), libexec.path(percentEncoded: false)] + arguments,
-                environmentOverrides: environment.merging(["HOME": home.path(percentEncoded: false)]) { _, home in home },
-                standardInput: stdin
-            )
+        var invocation = MoleInvocation(
+            executable: URL(filePath: "/bin/bash"),
+            arguments: [bridge.path(percentEncoded: false), libexec.path(percentEncoded: false)] + arguments,
+            environmentOverrides: environment.merging(["HOME": home.path(percentEncoded: false)]) { _, home in home },
+            standardInput: stdin
         )
+        if let adminPassword {
+            invocation = try AdminAccess.wrap(invocation, password: adminPassword)
+        }
+        let output = try await MoleProcess.run(invocation)
+        if adminPassword != nil, output.exitCode == AdminAccess.deniedExitCode {
+            throw AdminAccess.AdminError.denied
+        }
         guard output.succeeded || allowFailure else { throw ScannerError.failed(output.stderr) }
         return output
     }

@@ -1,16 +1,14 @@
 import Foundation
 
-/// Mole's housekeeping commands: Touch ID for `sudo`, `slim`, removing Mole,
-/// shell completion, and checking for a Homebrew update.
+/// Mole's housekeeping commands: Touch ID for `sudo`, `slim`, and updating a
+/// Homebrew install — all run inside dig.
 ///
-/// dig runs only their read-only forms — `touchid status` and the `--dry-run`
-/// previews, which work without a terminal or `sudo`. The real commands either
-/// ask for an administrator password, need Mole's own picker, or deliberately
-/// refuse to run without a person at a terminal (`remove`), so callers hand the
-/// argument lists here to ``TerminalHandoff``.
-///
-/// dig never runs `mo update`: it defers to `brew`, which fights dig's managed
-/// copy. A Homebrew install is upgraded with `brew upgrade mole` in Terminal.
+/// Touch ID edits `/etc/pam.d` through `sudo`, so it runs under
+/// ``AdminAccess``. Slim's menu needs a terminal, so dig lists and slims
+/// through the bridge with Mole's own functions. dig never runs `mo update`:
+/// it defers to `brew`, which fights dig's managed copy. `mo remove` and
+/// `mo completion` are not offered: one takes its confirmation only from a
+/// terminal, the other is a shell feature.
 public struct MoleMaintenance: Sendable {
     public let executable: URL
     /// Passed to every invocation as `HOME`, like ``MoleClient``.
@@ -78,94 +76,84 @@ public struct MoleMaintenance: Sendable {
         return Self.displayText(output.stdoutText)
     }
 
-    /// The real command, for Terminal: it edits `/etc/pam.d` through `sudo`.
     public static func touchIDArguments(enable: Bool) -> [String] {
         ["touchid", enable ? "enable" : "disable"]
     }
 
+    /// Turns Touch ID for sudo on or off with `mo touchid enable|disable`,
+    /// which edits `/etc/pam.d` through `sudo` — run under ``AdminAccess``.
+    /// An empty `password` lets macOS ask with Touch ID.
+    public func setTouchID(enable: Bool, password: String) async throws {
+        let output = try await MoleProcess.run(
+            AdminAccess.wrap(invocation(Self.touchIDArguments(enable: enable)), password: password)
+        )
+        if output.exitCode == AdminAccess.deniedExitCode { throw AdminAccess.AdminError.denied }
+        guard output.succeeded else {
+            throw MoleError.commandFailed(exitCode: output.exitCode, stderr: output.stderr)
+        }
+    }
+
     // MARK: - Slim
 
-    public struct SlimRow: Sendable, Equatable, Hashable {
+    /// One universal app Mole offers to slim.
+    public struct SlimCandidate: Sendable, Equatable, Identifiable, Hashable {
+        public let path: String
         public let name: String
-        /// Mole's own size string, e.g. `291.2MB`.
-        public let size: String
+        /// Intel code that slimming removes.
+        public let bytes: Int
+        /// Mole skips a running app; quit it first.
+        public let isRunning: Bool
+        public var id: String { path }
+    }
 
-        public init(name: String, size: String) {
-            self.name = name
-            self.size = size
+    public struct SlimOutcome: Sendable, Equatable {
+        public var slimmed: [(name: String, bytes: Int)] = []
+        public var failed: [(name: String, reason: String)] = []
+        public var bytes: Int { slimmed.reduce(0) { $0 + $1.bytes } }
+
+        public static func == (a: Self, b: Self) -> Bool {
+            a.slimmed.map(\.name) == b.slimmed.map(\.name) && a.failed.map(\.name) == b.failed.map(\.name)
         }
     }
 
-    public struct SlimReport: Sendable, Equatable {
-        public let rows: [SlimRow]
-        /// Mole's total line, e.g. `25 apps, 1.89GB of Intel code`.
-        public let summary: String?
-        /// Mole found no universal apps to slim.
-        public let nothingToSlim: Bool
-        /// The whole output, cleaned for display — shown verbatim when no rows
-        /// could be read.
-        public let raw: String
+    /// The apps Mole would offer in its slim menu, largest first — from Mole's
+    /// own `collect_slim_candidates`. Takes about half a minute; cancel the
+    /// task to stop it.
+    public func slimCandidates() async throws -> [SlimCandidate] {
+        let output = try await bridge.invoke(["slim-scan"], stdin: nil)
+        return MoleScanner.records(in: output).compactMap(Self.slimCandidate)
     }
 
-    // `printf '  %s%*s %9s'` in slim.sh: two-space indent, name, padding, a
-    // size from `bytes_to_human` (`B`, `KB`, `MB` with one decimal, `GB` two).
-    nonisolated(unsafe) private static let rowPattern = /^  (\S.*?)\s+(\d+(?:\.\d+)?(?:B|KB|MB|GB|TB))$/
-    nonisolated(unsafe) private static let summaryPattern = /^\d+ apps?, .+ of Intel code$/
+    static func slimCandidate(_ record: String) -> SlimCandidate? {
+        let parts = record.split(separator: "\t", omittingEmptySubsequences: false)
+        guard parts.count == 4, let bytes = Int(parts[0]), !parts[1].isEmpty else { return nil }
+        return SlimCandidate(path: String(parts[1]), name: String(parts[2]), bytes: bytes, isRunning: parts[3] == "1")
+    }
 
-    /// Reads `mo slim --dry-run`. Lines that do not match Mole's row format
-    /// are dropped, never guessed at; with no rows, show ``SlimReport/raw``.
-    public static func slimReport(from text: String) -> SlimReport {
-        let shown = displayText(text)
-        var rows: [SlimRow] = []
-        var summary: String?
-        // Rows are matched before trimming: the two-space indent is part of
-        // the format.
-        for line in strippingEscapes(text).split(separator: "\n", omittingEmptySubsequences: true) {
-            let line = String(line)
-            if let match = line.wholeMatch(of: rowPattern) {
-                rows.append(SlimRow(name: String(match.1), size: String(match.2)))
-            } else {
-                let trimmed = line.trimmingCharacters(in: .whitespaces)
-                if trimmed.wholeMatch(of: summaryPattern) != nil { summary = trimmed }
+    /// Slims the chosen apps with Mole's `slim_one_app`: each is slimmed on a
+    /// copy, verified, swapped in, and its original moved to the Trash. Only
+    /// apps a fresh scan still offers are touched.
+    public func slim(_ apps: [SlimCandidate]) async throws -> SlimOutcome {
+        guard !apps.isEmpty else { return SlimOutcome() }
+        let stdin = apps.map(\.path).joined(separator: "\0") + "\0"
+        let output = try await bridge.invoke(["slim-run"], stdin: stdin, allowFailure: true)
+        guard output.succeeded || output.exitCode == 9 else {
+            throw MoleScanner.ScannerError.failed(output.stderr)
+        }
+        var outcome = SlimOutcome()
+        for record in MoleScanner.records(in: output) {
+            let parts = record.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+            guard parts.count == 3 else { continue }
+            switch parts[0] {
+            case "slimmed": outcome.slimmed.append((parts[2], Int(parts[1]) ?? 0))
+            case "failed": outcome.failed.append((parts[2], parts[1]))
+            default: break
             }
         }
-        return SlimReport(
-            rows: rows,
-            summary: summary,
-            nothingToSlim: rows.isEmpty && shown.contains("No apps with Intel code to remove"),
-            raw: shown
-        )
+        return outcome
     }
 
-    public static func slimRows(from text: String) -> [SlimRow] {
-        slimReport(from: text).rows
-    }
-
-    /// `mo slim --dry-run`: lists universal apps and the Intel code each
-    /// carries. Takes about half a minute; cancel the task to stop it. Mole
-    /// exits 1 on an Intel Mac, with the reason on stderr.
-    public func slimPreview() async throws -> SlimReport {
-        let output = try await MoleProcess.runChecked(invocation(["slim", "--dry-run"]))
-        return Self.slimReport(from: output.stdoutText)
-    }
-
-    /// The real slim, for Terminal. There are no per-app arguments: Mole shows
-    /// its own picker, then moves the originals to the Trash.
-    public static let slimArguments = ["slim"]
-
-    // MARK: - Remove and completion
-
-    /// `mo remove --dry-run`: what removing Mole would delete. Changes nothing.
-    public func removePreview() async throws -> String {
-        let output = try await MoleProcess.runChecked(invocation(["remove", "--dry-run"]))
-        return Self.displayText(output.stdoutText)
-    }
-
-    /// The real removal, for Terminal; Mole refuses it without a terminal.
-    public static let removeArguments = ["remove"]
-
-    /// Shell completion setup; a terminal feature that edits shell config.
-    public static let completionArguments = ["completion"]
+    private var bridge: MoleScanner { MoleScanner(executable: executable, home: home) }
 
     // MARK: - Install and updates
 
@@ -257,6 +245,15 @@ public struct MoleMaintenance: Sendable {
         }
     }
 
-    /// The upgrade, for Terminal with the `brew` executable. Never `mo update`.
+    /// Never `mo update`, which defers to brew and fights dig's copy.
     public static let brewUpgradeArguments = ["upgrade", "mole"]
+
+    /// `brew upgrade mole`, run by dig. Homebrew needs no terminal for it.
+    public static func upgradeHomebrew(brew: URL) async throws {
+        try await MoleProcess.runChecked(MoleInvocation(
+            executable: brew,
+            arguments: brewUpgradeArguments,
+            environmentOverrides: ["HOMEBREW_NO_ENV_HINTS": "1", "NONINTERACTIVE": "1"]
+        ))
+    }
 }

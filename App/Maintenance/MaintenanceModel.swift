@@ -2,14 +2,13 @@ import Foundation
 import Observation
 import DigKit
 
-/// Mole's own housekeeping: Touch ID for `sudo`, slimming universal apps,
-/// updates, removing Mole and shell completion.
+/// Housekeeping: Touch ID for `sudo`, slimming universal apps, and keeping the
+/// cleanup engine up to date — all run inside dig.
 ///
-/// dig runs only the read-only forms here — `touchid status` and the
-/// `--dry-run` previews. Every real command goes to Terminal: Touch ID edits
-/// `/etc/pam.d` through `sudo`, `slim` needs Mole's own picker, `remove`
-/// refuses to run without a person at a terminal, and updates go through
-/// Homebrew because dig never runs `mo update`.
+/// Touch ID edits `/etc/pam.d`, so it runs with administrator access granted in
+/// dig (`AdminAccess`). Slim lists and slims with the engine's own functions
+/// through the bridge, with the apps chosen in dig. Updates go through
+/// Homebrew; dig never runs `mo update`.
 @Observable
 @MainActor
 final class MaintenanceModel {
@@ -25,59 +24,51 @@ final class MaintenanceModel {
         var isLoading: Bool { self == .loading }
     }
 
-    /// The commands dig hands to Terminal; at most one is awaited at a time.
-    enum Handoff: Equatable {
-        case touchID(enable: Bool)
-        case slim
-        case update
-        case remove
-        case completion
-
-        var title: String {
-            switch self {
-            case .touchID(let enable): enable ? "Turn on Touch ID for sudo" : "Turn off Touch ID for sudo"
-            case .slim: "Slim apps"
-            case .update: "Update cleanup engine"
-            case .remove: "Remove cleanup engine"
-            case .completion: "Set up shell completion"
-            }
-        }
-    }
-
     enum UpdateCheck: Equatable {
         case upToDate
         case available(MoleMaintenance.MoleUpdate)
-        /// Mole was not installed by Homebrew; `method` is Mole's own word for
+        /// Not installed by Homebrew; `method` is the engine's own word for
         /// how it was, when it says.
         case notHomebrew(method: String?)
-        /// Mole says Homebrew installed it, but no `brew` was found.
+        /// Homebrew installed it, but no `brew` was found.
         case brewMissing
     }
 
-    struct TouchIDPreview: Equatable {
-        let enable: Bool
+    /// Something changing the system right now; at most one at a time.
+    enum Work: Equatable {
+        case touchID
+        case slimming
+        case updating
+    }
+
+    struct Notice: Equatable {
+        let work: Work
+        let failed: Bool
         let text: String
     }
 
     private let client: MoleClient
     private let maintenance: MoleMaintenance
+    let gate: OperationGate
 
     private(set) var install: Load<MoleMaintenance.InstallInfo> = .idle
     private(set) var touchID: Load<MoleMaintenance.TouchIDStatus> = .idle
-    private(set) var touchIDPreview: Load<TouchIDPreview> = .idle
-    private(set) var slim: Load<MoleMaintenance.SlimReport> = .idle
+    private(set) var slim: Load<[MoleMaintenance.SlimCandidate]> = .idle
     private(set) var update: Load<UpdateCheck> = .idle
-    private(set) var removePreview: Load<String> = .idle
 
-    /// A command open in Terminal that the user has not come back from.
-    private(set) var awaiting: Handoff?
-    private(set) var handoffError: String?
+    private(set) var working: Work?
+    /// The result of the last change, shown in the section that made it.
+    private(set) var notice: Notice?
+
+    /// Apps ticked for slimming. Nothing is ticked by default.
+    var slimSelection: Set<String> = []
 
     private var slimTask: Task<Void, Never>?
     private var hasLoaded = false
 
-    init(client: MoleClient) {
+    init(client: MoleClient, gate: OperationGate) {
         self.client = client
+        self.gate = gate
         self.maintenance = MoleMaintenance(executable: client.executable, home: client.home)
     }
 
@@ -86,7 +77,11 @@ final class MaintenanceModel {
     }
 
     var isRefreshing: Bool {
-        install.isLoading || touchID.isLoading || update.isLoading || removePreview.isLoading
+        install.isLoading || touchID.isLoading || update.isLoading
+    }
+
+    func notice(for work: Work) -> Notice? {
+        notice?.work == work ? notice : nil
     }
 
     // MARK: - Loading
@@ -102,8 +97,7 @@ final class MaintenanceModel {
         hasLoaded = true
         async let a: Void = loadTouchID()
         async let b: Void = loadInstallAndUpdate()
-        async let c: Void = loadRemovePreview()
-        _ = await (a, b, c)
+        _ = await (a, b)
     }
 
     func loadTouchID() async {
@@ -143,28 +137,15 @@ final class MaintenanceModel {
         }
     }
 
-    func loadRemovePreview() async {
-        removePreview = .loading
-        do {
-            removePreview = .loaded(try await maintenance.removePreview())
-        } catch {
-            removePreview = .failed(ErrorText.describe(error))
-        }
-    }
-
     // MARK: - Touch ID
 
-    func previewTouchID(enable: Bool) async {
-        touchIDPreview = .loading
-        do {
-            let text = try await maintenance.touchIDPreview(enable: enable)
-            touchIDPreview = .loaded(TouchIDPreview(enable: enable, text: text))
-        } catch {
-            touchIDPreview = .failed(ErrorText.describe(error))
+    func setTouchID(enable: Bool, password: String) {
+        perform(.touchID) { [self] in
+            try await maintenance.setTouchID(enable: enable, password: password)
+            await loadTouchID()
+            return enable ? "Touch ID for sudo is on." : "Touch ID for sudo is off."
         }
     }
-
-    func dismissTouchIDPreview() { touchIDPreview = .idle }
 
     // MARK: - Slim
 
@@ -173,11 +154,12 @@ final class MaintenanceModel {
     func checkSlim() {
         slimTask?.cancel()
         slim = .loading
+        slimSelection = []
         slimTask = Task { [weak self, maintenance] in
             do {
-                let report = try await maintenance.slimPreview()
+                let found = try await maintenance.slimCandidates()
                 guard !Task.isCancelled else { return }
-                self?.slim = .loaded(report)
+                self?.slim = .loaded(found)
             } catch {
                 guard !Task.isCancelled else { return }
                 self?.slim = .failed(ErrorText.describe(error))
@@ -185,62 +167,74 @@ final class MaintenanceModel {
         }
     }
 
-    /// Cancelling the task terminates the dry run's process.
+    /// Cancelling the task terminates the scan's process.
     func stopSlimCheck() {
         slimTask?.cancel()
         slimTask = nil
         slim = .idle
     }
 
-    // MARK: - Terminal
-
-    /// The command line Terminal will show, so the user sees it before it opens.
-    func commandLine(for handoff: Handoff) -> String {
-        let (executable, arguments) = command(for: handoff)
-        return TerminalHandoff.displayLine(executable: executable, arguments: arguments)
+    var selectedSlimApps: [MoleMaintenance.SlimCandidate] {
+        (slim.value ?? []).filter { slimSelection.contains($0.path) }
     }
 
-    private func command(for handoff: Handoff) -> (URL, [String]) {
-        switch handoff {
-        case .touchID(let enable): (client.executable, MoleMaintenance.touchIDArguments(enable: enable))
-        case .slim: (client.executable, MoleMaintenance.slimArguments)
-        case .remove: (client.executable, MoleMaintenance.removeArguments)
-        case .completion: (client.executable, MoleMaintenance.completionArguments)
-        case .update:
-            (MoleMaintenance.brewExecutable() ?? URL(filePath: "/opt/homebrew/bin/brew"),
-             MoleMaintenance.brewUpgradeArguments)
-        }
-    }
-
-    func open(_ handoff: Handoff) {
-        handoffError = nil
-        let (executable, arguments) = command(for: handoff)
-        Task {
-            do {
-                try await TerminalHandoff.open(executable: executable, arguments: arguments, title: handoff.title)
-                awaiting = handoff
-            } catch {
-                handoffError = ErrorText.describe(error)
+    func slimSelected() {
+        let apps = selectedSlimApps
+        guard !apps.isEmpty else { return }
+        perform(.slimming) { [self] in
+            let outcome = try await maintenance.slim(apps)
+            let done = Set(outcome.slimmed.map(\.name))
+            let slimmedPaths = Set(apps.filter { done.contains($0.name) }.map(\.path))
+            if case .loaded(let found) = slim {
+                slim = .loaded(found.filter { !slimmedPaths.contains($0.path) })
             }
+            slimSelection.subtract(slimmedPaths)
+            var parts: [String] = []
+            if !outcome.slimmed.isEmpty {
+                let count = outcome.slimmed.count
+                parts.append("Slimmed \(count) \(count == 1 ? "app" : "apps"), \(ByteString.format(outcome.bytes)) of Intel code removed. The originals are in the Trash.")
+            }
+            for failure in outcome.failed {
+                parts.append("\(failure.name) wasn’t slimmed: \(failure.reason).")
+            }
+            if parts.isEmpty { parts.append("Nothing was slimmed.") }
+            if !outcome.failed.isEmpty { throw Incomplete(text: parts.joined(separator: " ")) }
+            return parts.joined(separator: " ")
         }
     }
 
-    /// The user is back from Terminal; re-read whatever that command changes.
-    func returnedFromTerminal() async {
-        guard let handoff = awaiting else { return }
-        awaiting = nil
-        switch handoff {
-        case .touchID:
-            touchIDPreview = .idle
-            await loadTouchID()
-        case .slim:
-            slim = .idle
-        case .update:
+    private struct Incomplete: Error { let text: String }
+
+    // MARK: - Update
+
+    func installUpdate() {
+        guard let brew = MoleMaintenance.brewExecutable() else { return }
+        perform(.updating) { [self] in
+            try await MoleMaintenance.upgradeHomebrew(brew: brew)
             await loadInstallAndUpdate()
-        case .remove:
-            await refresh()
-        case .completion:
-            break
+            return "Updated to \(install.value?.version ?? "the latest version")."
+        }
+    }
+
+    // MARK: - Running
+
+    /// Runs one change at a time, holding the app-wide gate.
+    private func perform(_ work: Work, _ body: @escaping @MainActor () async throws -> String) {
+        guard working == nil else { return }
+        notice = nil
+        let started = gate.start(.mole) { [self] in
+            working = work
+            do {
+                notice = Notice(work: work, failed: false, text: try await body())
+            } catch let incomplete as Incomplete {
+                notice = Notice(work: work, failed: true, text: incomplete.text)
+            } catch {
+                notice = Notice(work: work, failed: true, text: ErrorText.describe(error))
+            }
+            working = nil
+        }
+        if !started {
+            notice = Notice(work: work, failed: true, text: "Another task is still running. Try again when it finishes.")
         }
     }
 }

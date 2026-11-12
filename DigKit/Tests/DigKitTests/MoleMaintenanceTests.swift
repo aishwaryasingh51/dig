@@ -2,10 +2,9 @@ import Foundation
 import Testing
 @testable import DigKit
 
-/// Mole's own maintenance commands — `touchid`, `slim`, `remove`, and the
-/// Homebrew update check. dig only ever runs their read-only forms; the real
-/// ones go to Terminal. These fixtures are real output from Mole 1.71.0 (piped,
-/// so plain text), with the home directory scrubbed.
+/// Mole's own maintenance commands — `touchid`, `slim` and the Homebrew update
+/// check. These fixtures are real output from Mole 1.71.0 (piped, so plain
+/// text), with the home directory scrubbed.
 @Suite("MoleMaintenance parsers")
 struct MoleMaintenanceParserTests {
 
@@ -26,61 +25,6 @@ struct MoleMaintenanceParserTests {
 
         ✓ [DRY RUN] Would disable Touch ID for sudo
         ⊙ Target files: /etc/pam.d/sudo and/or /etc/pam.d/sudo_local
-
-        """
-
-    static let slimDryRun = """
-        ◎ DRY RUN MODE, No apps will be changed
-
-          Google Chrome         291.2MB
-          Claude                238.8MB
-          Zen                   224.0MB
-          Discord               211.1MB
-          Telegram              190.8MB
-          Upscayl               163.8MB
-          Focusrite Control 2    92.9MB
-          Grammarly Desktop      88.1MB
-          OBS                    77.1MB
-          LocalSend              74.6MB
-          Surfshark              69.3MB
-          Dolphin                58.4MB
-          Device Manager         31.3MB
-          Ghostty                24.5MB
-          Keka                   11.7MB
-          Jellyfin                9.4MB
-          Dia                     9.0MB
-          Stats                   6.9MB
-          Applite                 6.8MB
-          Steam                   4.9MB
-          Klevgrand Helper        4.5MB
-          Transmission            3.8MB
-          ChatGPT                 1.1MB
-          MEGAsync                 77KB
-          Caffeine                 51KB
-
-        25 apps, 1.89GB of Intel code
-
-        """
-
-    static let slimNothing = """
-        ◎ DRY RUN MODE, No apps will be changed
-
-        ✓ No apps with Intel code to remove
-
-        """
-
-    static let removeDryRun = """
-        Detecting installations...
-
-        ◎ DRY RUN MODE, no files will be removed
-
-        Remove Mole, would delete the following:
-          • Would run: brew uninstall --force mole
-          • Would remove: /Users/testuser/.cache/mole
-          • Would move to Trash: /Users/testuser/.config/mole
-          • /Users/testuser/Library/Logs/mole (kept, operation history)
-
-        ✓ Dry run complete, no changes made
 
         """
 
@@ -137,49 +81,13 @@ struct MoleMaintenanceParserTests {
 
     // MARK: - Slim
 
-    @Test("slim rows and summary are read from the dry run")
-    func slimRows() {
-        let report = MoleMaintenance.slimReport(from: Self.slimDryRun)
-        #expect(report.rows.count == 25)
-        #expect(report.rows.first == MoleMaintenance.SlimRow(name: "Google Chrome", size: "291.2MB"))
-        #expect(report.rows.contains(MoleMaintenance.SlimRow(name: "Focusrite Control 2", size: "92.9MB")))
-        #expect(report.rows.last == MoleMaintenance.SlimRow(name: "Caffeine", size: "51KB"))
-        #expect(report.summary == "25 apps, 1.89GB of Intel code")
-        #expect(report.nothingToSlim == false)
-        #expect(MoleMaintenance.slimRows(from: Self.slimDryRun) == report.rows)
-    }
-
-    @Test("nothing to slim is recognised, not shown as an empty list")
-    func slimNothing() {
-        let report = MoleMaintenance.slimReport(from: Self.slimNothing)
-        #expect(report.rows.isEmpty)
-        #expect(report.summary == nil)
-        #expect(report.nothingToSlim)
-    }
-
-    @Test("unreadable output is left for verbatim display")
-    func slimUnreadable() {
-        let report = MoleMaintenance.slimReport(from: "Something Mole added later\n")
-        #expect(report.rows.isEmpty)
-        #expect(report.summary == nil)
-        #expect(report.nothingToSlim == false)
-        #expect(report.raw == "Something Mole added later")
-    }
-
-    @Test("a name that fills its column still parses")
-    func slimTightColumn() {
-        let rows = MoleMaintenance.slimRows(from: "  A Very Long Application Name   1.2GB\n  X 9B\n")
-        #expect(rows == [
-            .init(name: "A Very Long Application Name", size: "1.2GB"),
-            .init(name: "X", size: "9B"),
-        ])
-    }
-
-    @Test("the real slim takes no per-app arguments")
-    func slimArguments() {
-        #expect(MoleMaintenance.slimArguments == ["slim"])
-        #expect(MoleMaintenance.removeArguments == ["remove"])
-        #expect(MoleMaintenance.completionArguments == ["completion"])
+    @Test("slim records from the bridge become candidates; malformed ones are dropped")
+    func slimCandidates() {
+        #expect(MoleMaintenance.slimCandidate("291167120\t/Applications/Google Chrome.app\tGoogle Chrome\t0")
+                == .init(path: "/Applications/Google Chrome.app", name: "Google Chrome", bytes: 291_167_120, isRunning: false))
+        #expect(MoleMaintenance.slimCandidate("5\t/Applications/A.app\tA\t1")?.isRunning == true)
+        #expect(MoleMaintenance.slimCandidate("x\t/Applications/A.app\tA\t0") == nil)
+        #expect(MoleMaintenance.slimCandidate("5\t\tA\t0") == nil)
     }
 
     // MARK: - Install and updates
@@ -243,11 +151,14 @@ struct MoleMaintenanceLiveTests {
         }
     }
 
-    @Test("remove --dry-run describes the removal and changes nothing")
-    func removePreview() async throws {
-        let text = try await maintenance.removePreview()
-        #expect(text.contains("DRY RUN"))
-        #expect(text.contains("no changes made"))
+    @Test("slim refuses an app the scan did not offer, and changes nothing")
+    func slimOnlyOffered() async throws {
+        let bystander = FileManager.default.temporaryDirectory.appending(path: "dig-slim-\(UUID().uuidString).app")
+        try FileManager.default.createDirectory(at: bystander, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: bystander) }
+        let fake = MoleMaintenance.SlimCandidate(path: bystander.path(percentEncoded: false), name: "Fake", bytes: 1, isRunning: false)
+        await #expect(throws: (any Error).self) { try await maintenance.slim([fake]) }
+        #expect(FileManager.default.fileExists(atPath: bystander.path(percentEncoded: false)))
     }
 
     @Test("version output carries an Install line")

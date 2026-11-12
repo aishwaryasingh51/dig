@@ -102,8 +102,8 @@ Terminal** (owner's requirement, 2026-11-12). `AppUninstaller` runs Mole's own
 `uninstall-run`), replacing only Mole's terminal prompt with dig's review sheet:
 the app and its leftovers, personal data as opt-in checkboxes (kept by
 default, as Mole does), system-level remnants listed as kept. Trash by default;
-permanent is an opt-in toggle. Apps needing administrator access take the
-password in the sheet (Mole's `ensure_sudo_session_with_password`).
+permanent is an opt-in toggle. Apps needing administrator access get it in the
+sheet, through `AdminAccess` (see F10).
 
 ### F6 — Purge and Installers · shipped
 
@@ -125,11 +125,27 @@ parses `MOLE_PURGE_TARGETS` out of Mole's source and fails if dig's list drifts.
 Removal runs with `MOLE_DELETE_MODE=trash`, so it is recoverable, and it inherits
 Mole's path validation, whitelist handling and history logging.
 
-### F7 — Optimize · shipped (unprivileged)
+### F7 — Optimize · shipped
 
-`mo optimize` streamed into a log view. Runs without the privileged helper — the
-system-level steps are skipped exactly as `clean` degrades, and the screen says
-so. The helper (F10) widens what it can do; it does not gate the feature.
+`mo optimize` streamed into a log view. A real run always asks for
+administrator access first (in dig, via `AdminAccess`), so every step runs.
+Preview needs none.
+
+### F13 — Maintenance · shipped
+
+All in dig, nothing in Terminal (owner's requirement, 2026-11-12):
+
+- **Touch ID for sudo** — status, then `mo touchid enable|disable` under
+  `AdminAccess`.
+- **Cleanup engine updates** — `brew outdated` check and `brew upgrade mole`,
+  run by dig. Never `mo update`.
+- **Slim apps** — the bridge's `slim-scan` lists what Mole's
+  `collect_slim_candidates` offers; the person ticks apps; `slim-run` calls
+  Mole's `slim_one_app` on exactly those (copy, verify, swap, original to the
+  Trash). Nothing ticked by default.
+- **Not offered:** removing the engine (`mo remove` takes its confirmation
+  inline, from a terminal only — dig would have to type Enter into a fake
+  terminal) and shell completion (a CLI feature).
 
 ### F8 — History · shipped
 
@@ -169,8 +185,15 @@ dig installs and updates its own copy of the Mole CLI:
 
 ### F10 — Privileged operations
 
-`dig-helper`, a root daemon registered via `SMAppService`, for system caches in
-`clean` and most of `optimize`.
+**Now:** `AdminAccess` (`dig-admin.sh`). One `sudo -v` up front — Touch ID via
+macOS's dialog, or the password typed into dig, sent on stdin and never
+stored — then the command runs with a private controlling terminal (via
+`/usr/bin/script`) so the approval covers every `sudo` inside it, while stdin
+and stdout remain pipes. Used by Optimize, Touch ID, and uninstalls that need
+admin.
+
+**Later, possibly:** `dig-helper`, a root daemon registered via
+`SMAppService`, for system caches in `clean`.
 
 **The helper must validate its client's code signature** (audit token →
 `SecCodeCheckValidity` against a requirement pinned to the Team ID) and accept

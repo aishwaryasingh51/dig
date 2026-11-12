@@ -32,7 +32,7 @@ enum ErrorText {
             }
         case let error as AppUninstaller.UninstallError:
             return error.description
-        case let error as TerminalHandoff.HandoffError:
+        case let error as AdminAccess.AdminError:
             return error.description
         case is CancellationError:
             return "Stopped."

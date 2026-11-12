@@ -1,14 +1,12 @@
 import SwiftUI
 import DigKit
 
-/// Mole's own housekeeping, one card per command.
-///
-/// Nothing on this screen changes anything by itself. dig shows Mole's status
-/// and dry-run previews; every real change opens in Terminal, where Mole asks
-/// for a password or for a person to choose.
+/// Housekeeping, one section per job, all done in dig.
 struct MaintenanceView: View {
     @State private var model: MaintenanceModel
-    @State private var confirmingRemove = false
+    /// Touch ID change waiting for administrator access: true to turn it on.
+    @State private var touchIDRequest: Bool?
+    @State private var confirmingSlim = false
 
     init(model: MaintenanceModel) {
         _model = State(initialValue: model)
@@ -16,27 +14,18 @@ struct MaintenanceView: View {
 
     var body: some View {
         Form {
-            if let error = model.handoffError {
-                Section {
-                    Notice(kind: .warning, title: "Couldn’t open Terminal", message: error)
-                }
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-            }
             touchIDSection
             updateSection
             slimSection
-            removeSection
         }
         .formStyle(.grouped)
         .navigationTitle("Maintenance")
-        .navigationSubtitle("")
         .toolbar {
             ToolbarItem {
                 Button { Task { await model.refresh() } } label: {
                     Label("Check Again", systemImage: "arrow.clockwise")
                 }
-                .help("Check Touch ID, updates and the removal preview again (⌘R)")
+                .help("Check Touch ID and updates again (⌘R)")
                 .disabled(model.isRefreshing)
             }
         }
@@ -44,19 +33,31 @@ struct MaintenanceView: View {
             SectionAction(title: "Check Again", kind: .refresh, isEnabled: !model.isRefreshing) {
                 Task { await model.refresh() }
             },
-            SectionAction(title: "Check Apps for Intel Code") { model.checkSlim() },
-            SectionAction(title: "Remove Cleanup Engine…") { confirmingRemove = true },
+            SectionAction(title: "Check Apps for Intel Code", isEnabled: !model.isCheckingSlim) { model.checkSlim() },
         ])
         .task { await model.loadIfNeeded() }
+        .sheet(isPresented: Binding(get: { touchIDRequest != nil }, set: { if !$0 { touchIDRequest = nil } })) {
+            let enable = touchIDRequest ?? true
+            AdminAccessSheet(
+                title: enable ? "Turn On Touch ID for sudo" : "Turn Off Touch ID for sudo",
+                message: "This changes the system’s sudo settings, so it needs administrator access.",
+                actionTitle: enable ? "Turn On" : "Turn Off",
+                onCancel: { touchIDRequest = nil },
+                onConfirm: { password in
+                    touchIDRequest = nil
+                    model.setTouchID(enable: enable, password: password)
+                }
+            )
+        }
         .confirmationDialog(
-            "Remove dig’s cleanup engine from this Mac?",
-            isPresented: $confirmingRemove,
+            slimDialogTitle,
+            isPresented: $confirmingSlim,
             titleVisibility: .visible
         ) {
-            Button("Remove in Terminal…", role: .destructive) { model.open(.remove) }
+            Button("Slim") { model.slimSelected() }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("dig stops working without it. Terminal opens, shows what will be deleted and asks you to confirm.")
+            Text("Each app is slimmed on a copy, checked, then swapped in. The originals move to the Trash. App updates bring the Intel code back.")
         }
     }
 
@@ -81,58 +82,27 @@ struct MaintenanceView: View {
             if case .failed(let message) = model.touchID {
                 Failure(message: message)
             }
-            if case .loaded(let status) = model.touchID, case .unknown(let text) = status.state {
-                MonoBlock(text: text.isEmpty ? "(no output)" : text)
+            if model.working == .touchID {
+                Busy(text: "Changing sudo settings…")
+            } else {
+                let state = model.touchID.value?.state
+                LabeledContent("Change") {
+                    HStack {
+                        if state != .enabled {
+                            Button("Turn On…") { touchIDRequest = true }
+                        }
+                        if state != .notEnabled {
+                            Button("Turn Off…") { touchIDRequest = false }
+                        }
+                    }
+                    .disabled(model.touchID.isLoading || model.working != nil)
+                }
             }
-            touchIDActions
+            if let notice = model.notice(for: .touchID) { NoticeRow(notice: notice) }
         } header: {
             Text("Touch ID for sudo")
         } footer: {
-            Text("Lets sudo in Terminal accept your fingerprint. Changing it edits the system’s sudo settings and needs your administrator password, so dig runs it in Terminal after showing a preview.")
-        }
-    }
-
-    @ViewBuilder
-    private var touchIDActions: some View {
-        let state = model.touchID.value?.state
-        switch model.touchIDPreview {
-        case .idle:
-            LabeledContent("Change") {
-                HStack {
-                    if state != .enabled {
-                        Button("Turn On…") { Task { await model.previewTouchID(enable: true) } }
-                            .help("Preview what turning on Touch ID for sudo changes")
-                    }
-                    if state != .notEnabled {
-                        Button("Turn Off…") { Task { await model.previewTouchID(enable: false) } }
-                            .help("Preview what turning off Touch ID for sudo changes")
-                    }
-                }
-                .disabled(model.touchID.isLoading)
-            }
-        case .loading:
-            Busy(text: "Preparing a preview…")
-        case .failed(let message):
-            Failure(message: message)
-            Button("Close Preview") { model.dismissTouchIDPreview() }
-        case .loaded(let preview):
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Preview — nothing has changed yet:")
-                    .foregroundStyle(.secondary)
-                MonoBlock(text: preview.text)
-            }
-            let handoff = MaintenanceModel.Handoff.touchID(enable: preview.enable)
-            if model.awaiting == handoff {
-                Returning { await model.returnedFromTerminal() }
-            } else {
-                HStack {
-                    Spacer()
-                    Button("Cancel") { model.dismissTouchIDPreview() }
-                    Button(preview.enable ? "Turn On in Terminal…" : "Turn Off in Terminal…") { model.open(handoff) }
-                        .buttonStyle(.borderedProminent)
-                        .help("Opens Terminal to finish, with your password")
-                }
-            }
+            Text("Lets administrator prompts accept your fingerprint instead of your password.")
         }
     }
 
@@ -169,7 +139,7 @@ struct MaintenanceView: View {
             case .failed(let message):
                 Failure(message: message)
             case .loaded(.notHomebrew(let method)):
-                Text("The cleanup engine wasn’t installed with Homebrew\(method.map { " (“\($0)”)" } ?? ""), so dig can’t check for updates. Update it the way you installed it.")
+                Text("The cleanup engine wasn’t installed with Homebrew\(method.map { " (“\($0)”)" } ?? ""), so dig can’t update it.")
                     .foregroundStyle(.secondary)
             case .loaded(.brewMissing):
                 Text("Homebrew installed the cleanup engine, but dig can’t find the brew command.")
@@ -177,21 +147,22 @@ struct MaintenanceView: View {
             case .loaded(.available(let update)):
                 if update.pinned {
                     Notice(kind: .warning, title: "Pinned in Homebrew",
-                           message: "brew won’t upgrade it until you unpin it.")
+                           message: "Homebrew won’t upgrade it until it’s unpinned.")
                 }
-                if model.awaiting == .update {
-                    Returning { await model.returnedFromTerminal() }
+                if model.working == .updating {
+                    Busy(text: "Updating… This can take a minute.")
                 } else {
                     HStack {
                         Spacer()
-                        Button("Update in Terminal…") { model.open(.update) }
+                        Button("Update") { model.installUpdate() }
                             .buttonStyle(.borderedProminent)
-                            .help("Opens Terminal to run the Homebrew upgrade")
+                            .disabled(model.working != nil || update.pinned)
                     }
                 }
             default:
                 EmptyView()
             }
+            if let notice = model.notice(for: .updating) { NoticeRow(notice: notice) }
         } header: {
             Text("Cleanup Engine")
         } footer: {
@@ -207,7 +178,7 @@ struct MaintenanceView: View {
             case .idle:
                 LabeledContent("Apps with Intel code") {
                     Button("Check Apps") { model.checkSlim() }
-                        .help("Checks without changing anything")
+                        .help("Looks without changing anything")
                 }
             case .loading:
                 LabeledContent("Apps with Intel code") {
@@ -219,86 +190,77 @@ struct MaintenanceView: View {
             case .failed(let message):
                 Failure(message: message)
                 Button("Try Again") { model.checkSlim() }
-            case .loaded(let report):
-                slimResult(report)
+            case .loaded(let apps):
+                slimList(apps)
             }
+            if let notice = model.notice(for: .slimming) { NoticeRow(notice: notice) }
         } header: {
             Text("Slim Apps")
         } footer: {
-            Text("Removes the Intel code from universal apps, which Apple silicon never runs. dig slims a copy, checks its signature and Gatekeeper approval, then moves the original to the Trash. App updates bring the Intel code back.")
+            Text("Removes the Intel code from universal apps, which Apple silicon never runs.")
         }
     }
 
     @ViewBuilder
-    private func slimResult(_ report: MoleMaintenance.SlimReport) -> some View {
-        if report.nothingToSlim {
+    private func slimList(_ apps: [MoleMaintenance.SlimCandidate]) -> some View {
+        if apps.isEmpty {
             LabeledContent("Apps with Intel code") {
                 StatusText(text: "None", symbol: "checkmark.circle.fill", color: .green)
             }
-        } else if report.rows.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("The report, as written:").foregroundStyle(.secondary)
-                MonoBlock(text: report.raw)
-            }
         } else {
-            ForEach(Array(report.rows.enumerated()), id: \.offset) { _, row in
-                LabeledContent(row.name) {
-                    Text(row.size).monospacedDigit()
+            ForEach(apps) { app in
+                Toggle(isOn: Binding(
+                    get: { model.slimSelection.contains(app.path) },
+                    set: { on in
+                        if on { model.slimSelection.insert(app.path) } else { model.slimSelection.remove(app.path) }
+                    }
+                )) {
+                    HStack(spacing: 8) {
+                        Image(nsImage: NSWorkspace.shared.icon(forFile: app.path))
+                            .resizable()
+                            .frame(width: 18, height: 18)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(app.name)
+                            if app.isRunning {
+                                Text("Open — quit it first").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer()
+                        Text(ByteString.format(app.bytes))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
                 }
-            }
-            if let summary = report.summary {
-                LabeledContent("Total", value: summary)
-                    .fontWeight(.semibold)
+                .toggleStyle(.checkbox)
+                .disabled(model.working != nil)
             }
         }
 
-        if model.awaiting == .slim {
-            Returning { await model.returnedFromTerminal() }
+        if model.working == .slimming {
+            Busy(text: "Slimming… Each app is checked before it’s swapped in.")
         } else {
             HStack {
-                if !report.nothingToSlim {
-                    Text("You choose which apps to slim in Terminal.")
+                if !apps.isEmpty {
+                    Text("\(apps.count) apps · \(ByteString.format(apps.reduce(0) { $0 + $1.bytes })) of Intel code")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button("Check Again") { model.checkSlim() }
-                if !report.nothingToSlim {
-                    Button("Slim in Terminal…") { model.open(.slim) }
+                if !apps.isEmpty {
+                    Button("Slim…") { confirmingSlim = true }
                         .buttonStyle(.borderedProminent)
-                        .help("Opens Terminal, where you choose the apps")
+                        .disabled(model.selectedSlimApps.isEmpty || model.working != nil)
                 }
             }
         }
     }
 
-    // MARK: - Remove
-
-    private var removeSection: some View {
-        Section {
-            switch model.removePreview {
-            case .idle, .loading:
-                Busy(text: "Checking what would be removed…")
-            case .failed(let message):
-                Failure(message: message)
-            case .loaded(let text):
-                DisclosureGroup("What Would Be Removed") {
-                    MonoBlock(text: text)
-                }
-            }
-            if model.awaiting == .remove {
-                Returning { await model.returnedFromTerminal() }
-            } else {
-                LabeledContent("Remove the cleanup engine and its caches") {
-                    Button("Remove…", role: .destructive) { confirmingRemove = true }
-                        .help("Asks first, then opens Terminal")
-                }
-            }
-        } header: {
-            Text("Remove Cleanup Engine")
-        } footer: {
-            Text("dig can’t work without it.")
-        }
+    private var slimDialogTitle: String {
+        let apps = model.selectedSlimApps
+        let bytes = ByteString.format(apps.reduce(0) { $0 + $1.bytes })
+        return apps.count == 1 ? "Slim “\(apps[0].name)”, \(bytes)?" : "Slim \(apps.count) apps, \(bytes)?"
     }
 }
 
@@ -344,32 +306,15 @@ private struct Failure: View {
     }
 }
 
-private struct MonoBlock: View {
-    let text: String
+private struct NoticeRow: View {
+    let notice: MaintenanceModel.Notice
 
     var body: some View {
-        Text(text)
-            .font(.callout.monospaced())
-            .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(10)
-            .background(.background, in: .rect(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
-    }
-}
-
-/// Shown while a command runs in Terminal.
-private struct Returning: View {
-    let done: () async -> Void
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "terminal").foregroundStyle(.secondary).accessibilityHidden(true)
-            Text("Running in Terminal. Come back here when it finishes.")
-            Spacer(minLength: 8)
-            Button("Done") { Task { await done() } }
-                .buttonStyle(.borderedProminent)
-                .accessibilityHint("Checks again what the Terminal command changed")
+        Label {
+            Text(notice.text).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+        } icon: {
+            Image(systemName: notice.failed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                .foregroundStyle(notice.failed ? .orange : .green)
         }
     }
 }

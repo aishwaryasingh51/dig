@@ -141,12 +141,21 @@ public struct AppUninstaller: Sendable {
     // MARK: - Uninstall
 
     /// Removes exactly the reviewed plan, plus the personal data chosen from
-    /// it. `password` is used only when ``Plan/needsAdmin`` is true.
+    /// it. When ``Plan/needsAdmin`` is true the run goes through
+    /// ``AdminAccess``: `password`, or empty to let macOS ask with Touch ID.
     public func uninstall(_ plan: Plan, removingData chosen: Set<String>, password: String = "") async throws -> Outcome {
         guard plan.canUninstall else { throw UninstallError.failed("Nothing to uninstall.") }
         let data = plan.personalData.map(\.path).filter(chosen.contains)
-        let stdin = ([plan.fingerprint, plan.needsAdmin ? password : ""] + data).joined(separator: "\0") + "\0"
-        let output = try await scanner.invoke(["uninstall-run", plan.appPath, plan.mode.rawValue], stdin: stdin, allowFailure: true)
+        let stdin = ([plan.fingerprint] + data).joined(separator: "\0") + "\0"
+        let output: MoleOutput
+        do {
+            output = try await scanner.invoke(
+                ["uninstall-run", plan.appPath, plan.mode.rawValue], stdin: stdin, allowFailure: true,
+                adminPassword: plan.needsAdmin ? password : nil
+            )
+        } catch AdminAccess.AdminError.denied {
+            throw UninstallError.adminDenied
+        }
 
         let stderr = output.stderr
         // 10: Mole ran, and some removal failed — the outcome says which.

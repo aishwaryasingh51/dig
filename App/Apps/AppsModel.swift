@@ -126,7 +126,7 @@ final class AppsModel {
 
     var canConfirm: Bool {
         guard let plan = reviewedPlan, plan.canUninstall, gate.isAvailable(to: .apps) else { return false }
-        return !plan.needsAdmin || !adminPassword.isEmpty
+        return !plan.needsAdmin || AdminPasswordField.isSufficient(adminPassword)
     }
 
     /// Step two, only reachable from a plan the person has seen.

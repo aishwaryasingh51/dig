@@ -87,7 +87,8 @@ DigKit/              Swift package — all CLI logic, no UI
     Models/          Codable models for the CLI's JSON
     Parsing/         clean-list.txt parser
     Runtime/         MoleLocator, WhitelistManager, MoleScanner, ScanCandidate,
-                     WhitelistMatch, TerminalHandoff, MoleCompatibility, MoleMaintenance
+                     WhitelistMatch, AppUninstaller, AdminAccess, MoleCompatibility,
+                     MoleMaintenance
     Resources/       mole-bridge.sh — sources Mole's libs, calls its functions
     Support/         ByteString, HardwareTopology, DeviceCapability,
                      DisplayProfile, TreemapLayout
@@ -306,8 +307,8 @@ toolbar button without a matching `SectionAction` is missing from the menu bar.
 Owner's requirement. Mole is a prerequisite, not the product: no "Mole" or `mo`
 in any user-facing string (including errors built from DigKit descriptions and
 bridge stderr). The only exceptions are `brew install mole` and the About
-credit. Every feature runs in-app; the remaining `TerminalHandoff` users are a
-tracked gap in progress.md, not a pattern to copy.
+credit. Every feature runs in-app — `TerminalHandoff` has been deleted; do not
+bring it back. Administrator access goes through `AdminAccess`.
 
 ## CLI quirks worth knowing
 
@@ -333,14 +334,35 @@ tracked gap in progress.md, not a pattern to copy.
   - Sourcing `uninstall.sh` turns on `set -e` and replaces the EXIT trap; the
     bridge restores `dig_cleanup`. Mole's terminal output goes to /dev/null,
     records to fd 3.
-  - Admin access uses Mole's `ensure_sudo_session_with_password`, with the
-    password from the sheet on stdin. ⚠️ Not yet verified live — sudo without
-    a TTY keys its timestamp by parent PID, and Mole's Homebrew path notes
-    nested sudo wants a tty.
+  - A plan that needs admin runs under `AdminAccess`; the bridge then calls
+    Mole's `ensure_sudo_session`, which finds the cached approval. Without
+    one (`sudo -n true` fails) the bridge refuses rather than letting Mole
+    open its own GUI password dialog (titled "Mole").
   Re-check the overridden functions' contracts on every Mole update.
-- **Commands needing a person or `sudo` go through `TerminalHandoff`**, which
-  writes a `.command` script (no Automation permission needed) that prints the
-  exact command line before running it.
+- **`sudo` without a terminal** keys its cached approval to the calling
+  process, not a terminal, so each `sudo` Mole runs from a subshell would ask
+  again. With no tty at all, Mole's `request_sudo_access` falls into a GUI
+  path that pops an AppleScript password dialog titled "Mole". `AdminAccess`
+  avoids both: `dig-admin.sh` runs `sudo -v` once, then `exec`s the command
+  under `/usr/bin/script -q /dev/null`, which gives it a pty as **controlling
+  terminal only** — stdin/stdout/stderr are passed back as dig's pipes through
+  fds 3–5 (`script` passes extra fds through). `[ -t 0 ]` stays false, so no
+  Mole prompt or menu is reachable; `/dev/tty` works, so the approval is
+  tty-keyed and covers every `sudo`. Exit 77 = not granted, nothing ran.
+  `script` propagates the exit status, and killing it hangs up the pty, which
+  takes the command down with it. `AdminAccessTests` covers the plumbing with
+  a stub `sudo`.
+- **Touch ID for sudo is on here** (`pam_tid.so` in `/etc/pam.d/sudo_local`):
+  `sudo -v` with no terminal shows macOS's Touch ID dialog, which on macOS 27
+  also offers the password. If nobody answers, it waits.
+- **`slim` lists without a terminal but chooses only in its menu.** The
+  bridge's `slim-scan`/`slim-run` source `bin/slim.sh` (main guarded by
+  `MOLE_TEST_MODE`, unset again after sourcing) and call
+  `collect_slim_candidates` and `slim_one_app`. A path the fresh scan does not
+  offer is refused (exit 8).
+- **`mo remove` is not offered.** Its terminal-only confirmation is inline in
+  `remove_mole`, not a function dig could replace; driving it would mean
+  typing Enter into a fake terminal.
 - **`MoleCompatibility.testedSeries`** lists the Mole releases dig is verified
   against; `MoleCompatibilityTests` fails when the installed CLI moves outside
   it — re-run the live suites and re-audit before widening it.

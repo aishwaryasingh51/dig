@@ -25,7 +25,7 @@ Last updated: 2026-11-12 · macOS 27.0.1 · Mole CLI 1.71.0 (tested series: 1.71
 | | |
 |---|---|
 | Build | ✅ `BUILD SUCCEEDED`, arm64, macOS 26.0 target |
-| Tests | ✅ 168 passing in 24 suites, plus opt-in live clean and uninstall tests — on Mole 1.71 |
+| Tests | ✅ 166 passing in 24 suites, plus opt-in live clean and uninstall tests — on Mole 1.71 |
 | Commits | 13 · pushed to `aishwaryasingh51/dig` (private) |
 | Sections shipped | **9 of 9** — every sidebar item works (Mole section added) |
 | App icon | ✅ shovel, verified rendering via Launch Services |
@@ -41,8 +41,8 @@ Re-audited against **Mole 1.71.0** (2026-11-12) by reading the dispatcher's
 routes and each script's argument parsing, not the help text. How dig drives
 each row: **direct** (non-interactive invocation), **bridge** (dig sources
 Mole's functions in `mole-bridge.sh`), **file** (dig writes Mole's config
-through Mole's own writer), **Terminal** (`TerminalHandoff` — Mole requires a
-person at a real terminal, or `sudo`).
+through Mole's own writer), **admin** (run under `AdminAccess`, approval
+granted in dig). Nothing runs in Terminal.
 
 | Mole surface | dig | How | Notes |
 |---|---|---|---|
@@ -56,9 +56,9 @@ person at a real terminal, or `sudo`).
 | `uninstall NAME` | ✅ | bridge | **In-app.** `uninstall-run` runs Mole's `batch_uninstall_applications`, confirmed in dig's sheet, bound to the reviewed plan 🔬 |
 | `uninstall --permanent` | ✅ | bridge | Opt-in toggle; re-plans |
 | `uninstall --with-data` | ✅ | bridge | Per-item: each personal-data path is its own checkbox, off by default |
-| `uninstall` needing admin | ⚠️ | bridge | Password in the sheet → Mole's `ensure_sudo_session_with_password`; not yet verified live |
+| `uninstall` needing admin | ✅ | bridge + admin | Approval in the sheet; Mole's `ensure_sudo_session` finds it cached |
 | `optimize` / `--dry-run` | ✅ | direct | Streamed log; admin steps skipped unprivileged |
-| `optimize` with admin steps | ⚠️ | Terminal | "Run with administrator access" — **to move in-app** |
+| `optimize` with admin steps | ✅ | admin | Every real run asks for access in dig first; all steps run |
 | `optimize --whitelist` | ✅ | bridge | Same editor, optimize mode |
 | `analyze --json PATH` | ✅ | direct | Treemap; partial scans flagged |
 | `analyze --json` (no path) | ✅ | direct | Whole-Mac overview, as a list (entries overlap) |
@@ -74,11 +74,11 @@ person at a real terminal, or `sudo`).
 | `installer` | ✅ | bridge | Mole's scan (NUL-separated in 1.71); removal to the Trash |
 | `installer --dry-run` | n/a | — | Needs a TTY selector; the bridge scan is the preview |
 | `touchid status` | ✅ | direct | Mole section |
-| `touchid enable/disable` | ⚠️ | Terminal | Dry-run preview first; needs sudo — **to move in-app** |
+| `touchid enable/disable` | ✅ | admin | Access sheet, then `mo touchid enable|disable` |
 | `slim --dry-run` | ✅ | direct | Mole section: Intel code reclaimable |
-| `slim` | ⚠️ | Terminal | Mole's own picker — **to move in-app** |
-| `update` | ⚠️ | Terminal | `brew upgrade mole` — **to move in-app** (brew runs fine without a TTY) |
-| `remove` / `--dry-run` | ⚠️ | direct + Terminal | Preview, then Terminal — **to move in-app** |
+| `slim` | ✅ | bridge | `slim-scan` lists (Mole's `collect_slim_candidates`); ticked apps go to Mole's `slim_one_app` via `slim-run` |
+| `update` | ✅ | direct | `brew upgrade mole`, run by dig |
+| `remove` / `--dry-run` | n/a | — | Not offered: its terminal-only confirmation is inline and can't be replaced without faking a terminal (2026-11-12) |
 | `completion` | n/a | — | A shell feature for the CLI; removed from dig (2026-11-12) |
 | `--debug` (global) | ✅ | direct | Settings: detailed logs for streamed Clean and Optimize runs |
 | `mo` interactive menu | n/a | — | dig *is* the menu |
@@ -276,6 +276,11 @@ comment at the relevant code.
 | Creating `~/.config/mole/whitelist` switches off Mole's defaults (replacement semantics); a file holding only dig's block exposed `ms-playwright*`/`Cypress*` caches 🔬 | `WhitelistManager` baseline |
 | In bash, `${v/#pat/\~}` emits a literal backslash-tilde; hold the `~` in a variable | `mole-bridge.sh` |
 | `bin/uninstall.sh` guards `main` with a `BASH_SOURCE` check, so it is sourceable; its only TTY gate is inside `_batch_preview_and_confirm`, and in trash mode an app in a user-writable folder needs no sudo 🔬 | `mole-bridge.sh` uninstall-* |
+| `sudo` with no terminal keys its cache to the calling process; with no tty at all, Mole's `request_sudo_access` opens an AppleScript dialog titled "Mole" | `AdminAccess` |
+| `/usr/bin/script -q /dev/null` gives its child a pty as controlling terminal, passes extra fds through (so stdio can be restored to pipes), propagates the exit status, and its death hangs up the child 🔬 | `dig-admin.sh` |
+| With Touch ID for sudo on, `sudo` without a terminal shows macOS's Touch ID dialog 🔬 | `AdminPasswordField` |
+| Under `dig-admin.sh`, one real Touch ID approval satisfied `sudo -n true` from the main shell, a subshell, a command substitution and a nested subshell 🔬 | `AdminAccess` |
+| `mo slim` lists without a terminal but chooses only in its menu; `slim.sh` guards main with `MOLE_TEST_MODE` | `mole-bridge.sh` slim-* |
 | Mole's uninstall plan for Usage4Claude via the bridge matched `mo uninstall --dry-run` row for row (app + 3 kept personal-data paths) 🔬 | `AppUninstaller.plan` |
 
 ---
@@ -342,8 +347,10 @@ interface never names Mole. See AGENTS.md invariant 11 and design.md *Writing*.
 
 - ✅ **Uninstall in-app.** `AppUninstaller` + bridge `uninstall-plan`/`uninstall-run` run Mole's own batch uninstaller with only its terminal prompt replaced; native review sheet (removed / personal data as checkboxes / kept), result sheet. 4 live tests in a sandbox `HOME` with Mole's test Trash: plan matches Mole, removal is recoverable and selective, a stale plan is refused, unoffered data can't be slipped in 🔬
 - ✅ Every user-facing "Mole"/`mo` removed — App strings, DigKit error descriptions, bridge stderr; the section is now **Maintenance**; Shell Completion removed. Kept: `brew install mole` and the About credit (GPL / trademark policy)
-- ⚠️ Still in Terminal: Touch ID, slim, engine update and removal, Optimize's admin steps. All need `sudo` or Mole's picker; the uninstall password path is the template, once verified
-- ⚠️ Admin-needing uninstalls (system-owned apps, Homebrew casks) untested — sudo without a TTY keys its timestamp by parent PID
+- ✅ **Nothing opens Terminal.** `TerminalHandoff` deleted. `AdminAccess` (`dig-admin.sh`) grants administrator access in dig — Touch ID via macOS's dialog or the password typed into dig — and runs the command with a private controlling terminal so one approval covers it, stdio still piped. Used by Optimize (every real run), Touch ID on/off, admin-needing uninstalls. 4 plumbing tests with a stub `sudo` 🔬
+- ✅ Slim in-app: list from Mole's `collect_slim_candidates`, tick apps, Mole's `slim_one_app` on exactly those; an unoffered path is refused (live test) 🔬
+- ✅ Engine updates in-app with `brew upgrade mole`; engine removal and shell completion dropped
+- ⚠️ Not yet run for real: Touch ID on/off, an admin-needing uninstall, a real slim, a real update. Each changes the system, so each wants the owner present
 
 ## Release checklist (local daily use)
 

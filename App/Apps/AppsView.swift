@@ -269,12 +269,10 @@ private struct RemovalSheet: View {
             .font(.callout)
 
             if plan.needsAdmin {
-                LabeledContent("Administrator password") {
-                    SecureField("Required", text: $model.adminPassword)
-                        .textContentType(.password)
-                        .onSubmit { model.confirmRemoval() }
-                }
-                .help("Removing this app needs administrator access. The password is used once and not stored.")
+                Text("Removing this app needs administrator access.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                AdminPasswordField(password: $model.adminPassword) { model.confirmRemoval() }
             }
 
             buttons {

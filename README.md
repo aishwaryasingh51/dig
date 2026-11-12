@@ -66,8 +66,11 @@ Things worth knowing if you work on this — the full list is in
 - **Uninstall runs in dig too.** Mole's `mo uninstall` takes its confirmation
   only from a real terminal; dig runs the same uninstaller through the bridge
   and the person confirms in dig's review sheet instead.
-- **A few maintenance commands still use Terminal** (Touch ID, slim, updating
-  or removing the engine, Optimize's admin steps) — being moved in-app.
+- **Administrator access is granted in dig.** `AdminAccess` runs a command
+  after one `sudo -v` (Touch ID through macOS's own dialog, or the password
+  typed into dig), giving it a private controlling terminal so that one
+  approval covers every `sudo` inside — while its stdin and stdout stay pipes,
+  so no prompt or menu is reachable. Nothing in dig opens Terminal.
 
 ## Safety
 

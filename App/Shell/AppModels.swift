@@ -46,7 +46,7 @@ final class AppModels {
         analyze = AnalyzeModel(client: client)
         optimize = OptimizeModel(client: client, gate: gate)
         history = HistoryModel(client: client)
-        maintenance = MaintenanceModel(client: client)
+        maintenance = MaintenanceModel(client: client, gate: gate)
         Task { [weak self] in
             self?.cliVersion = try? await client.version()
         }
