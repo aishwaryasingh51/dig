@@ -288,7 +288,7 @@ final class CleanReviewModel {
     private func cleanInvocation() -> MoleInvocation {
         MoleInvocation(
             executable: client.executable,
-            arguments: MoleClient.cleanArguments(externalVolume: externalVolume),
+            arguments: MoleClient.cleanArguments(externalVolume: externalVolume) + MoleOptions.debugArguments,
             environmentOverrides: ["HOME": client.home.path(percentEncoded: false)]
         )
     }

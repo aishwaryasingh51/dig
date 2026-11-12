@@ -6,6 +6,7 @@ import DigKit
 /// sections that own it.
 struct SettingsView: View {
     let runtime: RuntimeState
+    @AppStorage(MoleOptions.debugKey) private var debugLogging = false
 
     var body: some View {
         Form {
@@ -27,6 +28,8 @@ struct SettingsView: View {
                 LabeledContent("Tested with") {
                     Text(MoleCompatibility.testedSeries.map { $0 + ".x" }.joined(separator: ", "))
                 }
+                Toggle("Detailed logs during Clean and Optimize", isOn: $debugLogging)
+                    .help("Passes Mole’s --debug, so the live log shows each step in detail")
                 Text("Update Mole with “brew upgrade mole”. dig never runs “mo update”, which would fight Homebrew.")
                     .font(.caption)
                     .foregroundStyle(Color.digTextSecondary)

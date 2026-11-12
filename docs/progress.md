@@ -25,7 +25,7 @@ Last updated: 2026-11-12 · macOS 27.0.1 · Mole CLI 1.71.0 (tested series: 1.71
 | | |
 |---|---|
 | Build | ✅ `BUILD SUCCEEDED`, arm64, macOS 26.0 target |
-| Tests | ✅ 128 passing in 18 suites, plus 4 opt-in live clean tests — on Mole 1.71 |
+| Tests | ✅ 153 passing in 21 suites, plus 4 opt-in live clean tests — on Mole 1.71 |
 | Commits | 13 · pushed to `aishwaryasingh51/dig` (private) |
 | Sections shipped | **9 of 9** — every sidebar item works (Mole section added) |
 | App icon | ✅ shovel, verified rendering via Launch Services |
@@ -79,7 +79,7 @@ person at a real terminal, or `sudo`).
 | `update` | ✅ | Terminal | `brew upgrade mole` for Homebrew installs; dig never runs `mo update` |
 | `remove` / `--dry-run` | ✅ | direct + Terminal | Preview, then Terminal behind a warning |
 | `completion` | n/a | Terminal | A shell feature; optional handoff |
-| `--debug` (global) | ⏳ | — | Could back a "verbose log" toggle |
+| `--debug` (global) | ✅ | direct | Settings: detailed logs for streamed Clean and Optimize runs |
 | `mo` interactive menu | n/a | — | dig *is* the menu |
 
 Removed or never real: `installer --type/--max-depth/--hidden/--no-ignore`
@@ -87,8 +87,7 @@ Removed or never real: `installer --type/--max-depth/--hidden/--no-ignore`
 `clean --select/--categories/--exclude` (removed upstream).
 
 **Parity: every user-facing row is ✅ or a justified n/a, except** `clean`'s
-system-cache steps (need the M9 privileged helper, or Mole in Terminal) and the
-global `--debug` toggle.
+system-cache steps (need the M9 privileged helper, or Mole in Terminal).
 
 ## Milestones
 
@@ -300,7 +299,7 @@ Plan: `~/.claude/plans/i-need-a-comprehensive-cryptic-metcalfe.md`.
 - ✅ Phase 1: 1.71 preview format, whitelist editor state, NUL-safe scans, installer scan, uninstall via Terminal, version check, medium fixes
 - ✅ Phase 2 steps 14–17: window reopen, Clean review polish, honest Sweep copy + errors, Settings/About/Go menu
 - ✅ Step 18 accessibility pass
-- ✅ Phase 3 parity: re-audited against 1.71; every row ✅ or justified n/a except system-cache clean (needs M9) and a `--debug` toggle
+- ✅ Phase 3 parity: re-audited against 1.71; every row ✅ or justified n/a except system-cache clean (needs M9)
 - ⏳ Phase 4: local install script written; throwaway-account run still needs the owner
 
 ## Next up

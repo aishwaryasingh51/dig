@@ -60,6 +60,7 @@ final class OptimizeModel {
 
         var arguments = ["optimize"]
         if dryRun { arguments.append("--dry-run") }
+        arguments += MoleOptions.debugArguments
 
         let watch = MoleStream.lines(
             MoleInvocation(
