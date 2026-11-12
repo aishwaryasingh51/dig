@@ -45,9 +45,9 @@ struct HistoryView: View {
     let client: MoleClient
     @State private var model: HistoryModel
 
-    init(client: MoleClient) {
+    init(model: HistoryModel, client: MoleClient) {
         self.client = client
-        _model = State(initialValue: HistoryModel(client: client))
+        _model = State(initialValue: model)
     }
 
     var body: some View {

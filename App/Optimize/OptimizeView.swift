@@ -15,6 +15,8 @@ final class OptimizeModel {
         case idle
         case running(dryRun: Bool)
         case finished(dryRun: Bool)
+        /// Stopped by the user partway through. Steps already run stay run.
+        case stopped(dryRun: Bool)
         case failed(String)
     }
 
@@ -35,14 +37,23 @@ final class OptimizeModel {
     private(set) var lines: [Line] = []
 
     private let client: MoleClient
+    let gate: OperationGate
     private var watch: MoleWatch<String>?
     private var pump: Task<Void, Never>?
 
-    init(client: MoleClient) {
+    init(client: MoleClient, gate: OperationGate) {
         self.client = client
+        self.gate = gate
+    }
+
+    /// A dry run changes nothing, so only a real run holds the gate.
+    func canRun(dryRun: Bool) -> Bool {
+        !isRunning && (dryRun || gate.isAvailable(to: .optimize))
     }
 
     func run(dryRun: Bool) {
+        guard canRun(dryRun: dryRun) else { return }
+        if !dryRun, !gate.claim(.optimize) { return }
         stop()
         lines = []
         phase = .running(dryRun: dryRun)
@@ -67,14 +78,24 @@ final class OptimizeModel {
                     guard !clean.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
                     self?.lines.append(Line(clean))
                 }
+                // stop() already reset state and released the gate; a
+                // cancelled pump must not do either again, or it could free
+                // the claim of a run started after it.
+                guard !Task.isCancelled else { return }
                 self?.phase = .finished(dryRun: dryRun)
             } catch {
+                guard !Task.isCancelled else { return }
                 self?.phase = .failed(String(describing: error))
             }
+            if !dryRun { self?.gate.release(.optimize) }
         }
     }
 
     func stop() {
+        if isRunning, case .running(let dryRun) = phase {
+            if !dryRun { gate.release(.optimize) }
+            phase = .stopped(dryRun: dryRun)
+        }
         pump?.cancel()
         pump = nil
         watch?.stop()
@@ -96,9 +117,9 @@ struct OptimizeView: View {
     @State private var model: OptimizeModel
     @State private var showingWhitelist = false
 
-    init(client: MoleClient) {
+    init(model: OptimizeModel, client: MoleClient) {
         self.client = client
-        _model = State(initialValue: OptimizeModel(client: client))
+        _model = State(initialValue: model)
     }
 
     var body: some View {
@@ -113,7 +134,6 @@ struct OptimizeView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.digBackground)
         .navigationTitle("Optimize")
-        .onDisappear { model.stop() }
         .toolbar {
             ToolbarItem {
                 Button { showingWhitelist = true } label: {
@@ -148,6 +168,7 @@ struct OptimizeView: View {
                 Button("Optimize") { model.run(dryRun: false) }
                     .buttonStyle(.glassProminent)
                     .tint(.digClay)
+                    .disabled(!model.canRun(dryRun: false))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -182,6 +203,10 @@ struct OptimizeView: View {
                 Image(systemName: "checkmark.circle").foregroundStyle(Color.digMoss)
                 Text(dryRun ? "Preview complete — nothing was changed" : "Finished")
                     .foregroundStyle(Color.digText)
+            case .stopped(let dryRun):
+                Image(systemName: "stop.circle").foregroundStyle(Color.digAmber)
+                Text(dryRun ? "Preview stopped" : "Stopped — steps already run stay applied")
+                    .foregroundStyle(Color.digText)
             case .failed(let message):
                 Image(systemName: "exclamationmark.triangle").foregroundStyle(Color.digAmber)
                 Text(message)
@@ -202,6 +227,7 @@ struct OptimizeView: View {
                 Button("Optimize") { model.run(dryRun: false) }
                     .buttonStyle(.glassProminent)
                     .tint(.digClay)
+                    .disabled(!model.canRun(dryRun: false))
             }
         }
         .padding(14)

@@ -38,9 +38,11 @@ final class CleanReviewModel {
 
     private let client: MoleClient
     private let whitelist: WhitelistManager
+    let gate: OperationGate
 
-    init(client: MoleClient, whitelist: WhitelistManager = WhitelistManager()) {
+    init(client: MoleClient, gate: OperationGate, whitelist: WhitelistManager = WhitelistManager()) {
         self.client = client
+        self.gate = gate
         self.whitelist = whitelist
     }
 
@@ -93,7 +95,7 @@ final class CleanReviewModel {
     var unreadableLineCount: Int { list?.malformedLines.count ?? 0 }
 
     var canClean: Bool {
-        if case .reviewing = phase { return selectedCount > 0 }
+        if case .reviewing = phase { return selectedCount > 0 && gate.isAvailable(to: .clean) }
         return false
     }
 
@@ -112,7 +114,8 @@ final class CleanReviewModel {
     }
 
     func clean() async {
-        guard case .reviewing = phase else { return }
+        guard case .reviewing = phase, gate.claim(.clean) else { return }
+        defer { gate.release(.clean) }
         let reclaiming = ByteString.format(selectedBytes)
         let count = selectedCount
         phase = .cleaning

@@ -7,9 +7,9 @@ struct AnalyzeView: View {
     @State private var model: AnalyzeModel
     @State private var hovered: Int?
 
-    init(client: MoleClient) {
+    init(model: AnalyzeModel, client: MoleClient) {
         self.client = client
-        _model = State(initialValue: AnalyzeModel(client: client))
+        _model = State(initialValue: model)
     }
 
     var body: some View {

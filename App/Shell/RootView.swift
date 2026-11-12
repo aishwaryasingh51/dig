@@ -46,12 +46,28 @@ enum DigSection: String, CaseIterable, Identifiable {
 struct RootView: View {
     let client: MoleClient
     @State private var selection: DigSection = .burrow
+    /// Created once. Section views come and go with the selection; their
+    /// models must not, or state and running work die on every navigation.
+    @State private var models: AppModels
+
+    init(client: MoleClient) {
+        self.client = client
+        _models = State(initialValue: AppModels(client: client))
+    }
 
     var body: some View {
         NavigationSplitView {
             List(DigSection.allCases, selection: $selection) { section in
                 NavigationLink(value: section) {
-                    Label(section.title, systemImage: section.symbol)
+                    HStack {
+                        Label(section.title, systemImage: section.symbol)
+                        Spacer(minLength: 4)
+                        if models.gate.active == section {
+                            ProgressView()
+                                .controlSize(.mini)
+                                .accessibilityLabel("Running")
+                        }
+                    }
                 }
             }
             .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
@@ -73,19 +89,19 @@ struct RootView: View {
         case .burrow:
             BurrowView(client: client)
         case .clean:
-            CleanView(client: client)
+            CleanView(model: models.clean, client: client)
         case .analyze:
-            AnalyzeView(client: client)
+            AnalyzeView(model: models.analyze, client: client)
         case .apps:
-            AppsView(client: client)
+            AppsView(model: models.apps, client: client)
         case .purge:
-            SweepView(kind: .artifacts, client: client)
+            SweepView(model: models.purge)
         case .installers:
-            SweepView(kind: .installers, client: client)
+            SweepView(model: models.installers)
         case .optimize:
-            OptimizeView(client: client)
+            OptimizeView(model: models.optimize, client: client)
         case .history:
-            HistoryView(client: client)
+            HistoryView(model: models.history, client: client)
         }
     }
 }

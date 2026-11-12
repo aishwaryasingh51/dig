@@ -37,9 +37,11 @@ final class AppsModel {
     var search = ""
 
     private let client: MoleClient
+    let gate: OperationGate
 
-    init(client: MoleClient) {
+    init(client: MoleClient, gate: OperationGate) {
         self.client = client
+        self.gate = gate
     }
 
     var filtered: [AppInventoryItem] {
@@ -87,7 +89,8 @@ final class AppsModel {
 
     /// Step two, only reachable from a preview the user has seen.
     func confirmRemoval() async {
-        guard case .preview = removal, let app = selected else { return }
+        guard case .preview = removal, let app = selected, gate.claim(.apps) else { return }
+        defer { gate.release(.apps) }
         removal = .removing
         do {
             _ = try await client.uninstall(app, dryRun: false)

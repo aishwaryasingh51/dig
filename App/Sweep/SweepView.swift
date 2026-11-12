@@ -6,8 +6,8 @@ struct SweepView: View {
     @State private var model: SweepModel
     @State private var confirming = false
 
-    init(kind: SweepModel.Kind, client: MoleClient) {
-        _model = State(initialValue: SweepModel(kind: kind, client: client))
+    init(model: SweepModel) {
+        _model = State(initialValue: model)
     }
 
     var body: some View {

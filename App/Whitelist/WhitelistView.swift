@@ -69,6 +69,12 @@ final class WhitelistModel {
 
     func save() async {
         guard phase == .ready else { return }
+        // Checked again here, not only on open: a clean could have started
+        // since, and a save now would drop its temporary block mid-run.
+        if mode == .clean, MoleWhitelist.isCleanSessionActive() {
+            phase = .blocked
+            return
+        }
         phase = .saving
         do {
             // Mole rewrites the file wholesale, so custom entries must be

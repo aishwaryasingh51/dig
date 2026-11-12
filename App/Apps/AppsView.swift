@@ -6,9 +6,9 @@ struct AppsView: View {
     let client: MoleClient
     @State private var model: AppsModel
 
-    init(client: MoleClient) {
+    init(model: AppsModel, client: MoleClient) {
         self.client = client
-        _model = State(initialValue: AppsModel(client: client))
+        _model = State(initialValue: model)
     }
 
     private let columns = [GridItem(.adaptive(minimum: 260), spacing: 12)]

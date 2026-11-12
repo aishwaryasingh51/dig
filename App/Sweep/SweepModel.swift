@@ -60,18 +60,22 @@ final class SweepModel {
     private(set) var selected: Set<String> = []
 
     private let scanner: MoleScanner
+    let gate: OperationGate
 
-    init(kind: Kind, client: MoleClient) {
+    init(kind: Kind, client: MoleClient, gate: OperationGate) {
         self.kind = kind
+        self.gate = gate
         self.scanner = MoleScanner(executable: client.executable, home: client.home)
     }
+
+    var section: DigSection { kind == .artifacts ? .purge : .installers }
 
     var selectedCandidates: [ScanCandidate] {
         candidates.filter { selected.contains($0.path) }
     }
     var selectedBytes: Int { selectedCandidates.reduce(0) { $0 + $1.bytes } }
     var totalBytes: Int { candidates.reduce(0) { $0 + $1.bytes } }
-    var canRemove: Bool { phase == .ready && !selected.isEmpty }
+    var canRemove: Bool { phase == .ready && !selected.isEmpty && gate.isAvailable(to: section) }
 
     func isSelected(_ candidate: ScanCandidate) -> Bool { selected.contains(candidate.path) }
 
@@ -98,7 +102,8 @@ final class SweepModel {
     }
 
     func removeSelected() async {
-        guard canRemove else { return }
+        guard canRemove, gate.claim(section) else { return }
+        defer { gate.release(section) }
         let batch = selectedCandidates
         phase = .removing
 

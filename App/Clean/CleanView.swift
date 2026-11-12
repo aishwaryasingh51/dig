@@ -10,9 +10,9 @@ struct CleanView: View {
     @State private var showingWhitelist = false
     @State private var confirmingClean = false
 
-    init(client: MoleClient) {
+    init(model: CleanReviewModel, client: MoleClient) {
         self.client = client
-        _model = State(initialValue: CleanReviewModel(client: client))
+        _model = State(initialValue: model)
     }
 
     var body: some View {
