@@ -25,6 +25,8 @@ final class AppModels {
     let analyze: AnalyzeModel
     let optimize: OptimizeModel
     let history: HistoryModel
+    /// Mole's own housekeeping: Touch ID, slim, updates, removal.
+    let maintenance: MaintenanceModel
 
     /// The visible section. Here rather than in `RootView` so the Go menu's
     /// shortcuts can change it.
@@ -44,6 +46,7 @@ final class AppModels {
         analyze = AnalyzeModel(client: client)
         optimize = OptimizeModel(client: client, gate: gate)
         history = HistoryModel(client: client)
+        maintenance = MaintenanceModel(client: client)
         Task { [weak self] in
             self?.cliVersion = try? await client.version()
         }
@@ -58,6 +61,8 @@ final class AppModels {
         case .purge: purge.phase != .removing && purge.phase != .scanning
         case .installers: installers.phase != .removing && installers.phase != .scanning
         case .apps, .analyze, .history: true
+        // Re-reads Touch ID, version, update and removal preview.
+        case .mole: !maintenance.isRefreshing
         case .burrow, .optimize: false
         }
     }
@@ -71,6 +76,7 @@ final class AppModels {
         case .apps: Task { await apps.load() }
         case .analyze: analyze.rescan()
         case .history: Task { await history.load() }
+        case .mole: Task { await maintenance.refresh() }
         case .burrow, .optimize: break
         }
     }
@@ -88,6 +94,8 @@ final class AppModels {
         case .installers:
             guard installers.phase == .ready else { return nil }
             bytes = installers.totalBytes
+        case .mole:
+            return maintenance.updateAvailable == nil ? nil : "Update"
         case .burrow, .analyze, .apps, .optimize, .history:
             return nil
         }

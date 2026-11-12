@@ -115,6 +115,7 @@ SF Symbols only, so weights and optical sizes stay consistent with the OS.
 | Installers | `arrow.down.app` |
 | Optimize | `speedometer` |
 | History | `clock.arrow.circlepath` |
+| Mole | `wrench.and.screwdriver` |
 
 The menu bar uses `mountain.2.fill` — a soil mound, legible at 16pt.
 

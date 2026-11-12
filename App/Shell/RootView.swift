@@ -4,7 +4,7 @@ import DigKit
 /// Sections of the app, in the order a tunnel gets dug: look around, clear the
 /// way, then survey what is left.
 enum DigSection: String, CaseIterable, Identifiable {
-    case burrow, clean, analyze, apps, purge, installers, optimize, history
+    case burrow, clean, analyze, apps, purge, installers, optimize, history, mole
 
     var id: String { rawValue }
 
@@ -18,6 +18,7 @@ enum DigSection: String, CaseIterable, Identifiable {
         case .installers: "Installers"
         case .optimize: "Optimize"
         case .history: "History"
+        case .mole: "Mole"
         }
     }
 
@@ -31,6 +32,7 @@ enum DigSection: String, CaseIterable, Identifiable {
         case .installers: "arrow.down.app"
         case .optimize: "speedometer"
         case .history: "clock.arrow.circlepath"
+        case .mole: "wrench.and.screwdriver"
         }
     }
 
@@ -38,7 +40,7 @@ enum DigSection: String, CaseIterable, Identifiable {
     var isDestructive: Bool {
         switch self {
         case .clean, .apps, .purge, .installers: true
-        case .burrow, .analyze, .optimize, .history: false
+        case .burrow, .analyze, .optimize, .history, .mole: false
         }
     }
 }
@@ -107,6 +109,8 @@ struct RootView: View {
             OptimizeView(model: models.optimize, client: client)
         case .history:
             HistoryView(model: models.history, client: client)
+        case .mole:
+            MaintenanceView(model: models.maintenance)
         }
     }
 }

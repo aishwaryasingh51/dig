@@ -76,6 +76,7 @@ App/                 the app target — SwiftUI only, no CLI logic
   Sweep/             Purge and Installers (shared screen)
   Optimize/          streamed optimize log
   History/           activity timeline
+  Maintenance/       the Mole section: Touch ID, slim, updates, remove, completion
   MenuBar/           menu bar extra
   Resources/         entitlements, app icon, AccentColor
 DigKit/              Swift package — all CLI logic, no UI
@@ -83,7 +84,8 @@ DigKit/              Swift package — all CLI logic, no UI
     Process/         MoleProcess (one-shot), MoleStream (streaming)
     Models/          Codable models for the CLI's JSON
     Parsing/         clean-list.txt parser
-    Runtime/         MoleLocator, WhitelistManager, MoleScanner, ScanCandidate
+    Runtime/         MoleLocator, WhitelistManager, MoleScanner, ScanCandidate,
+                     WhitelistMatch, TerminalHandoff, MoleCompatibility, MoleMaintenance
     Resources/       mole-bridge.sh — sources Mole's libs, calls its functions
     Support/         ByteString, HardwareTopology, DeviceCapability,
                      DisplayProfile, TreemapLayout

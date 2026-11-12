@@ -27,7 +27,7 @@ Last updated: 2026-11-12 · macOS 27.0.1 · Mole CLI 1.71.0 (tested series: 1.71
 | Build | ✅ `BUILD SUCCEEDED`, arm64, macOS 26.0 target |
 | Tests | ✅ 128 passing in 18 suites, plus 4 opt-in live clean tests — on Mole 1.71 |
 | Commits | 13 · pushed to `aishwaryasingh51/dig` (private) |
-| Sections shipped | **8 of 8** — every sidebar item works |
+| Sections shipped | **9 of 9** — every sidebar item works (Mole section added) |
 | App icon | ✅ shovel, verified rendering via Launch Services |
 
 ---
@@ -35,53 +35,60 @@ Last updated: 2026-11-12 · macOS 27.0.1 · Mole CLI 1.71.0 (tested series: 1.71
 ## Mole parity — the baseline
 
 **dig's philosophy: everything Mole does, packaged natively and free.** Parity is
-the bar, not a stretch goal. Enhancements (menu bar widgets, on-device
-explanations beyond the path table, anything not in the CLI) come *after* every
-row below is ✅.
+the bar, not a stretch goal.
 
-Audited against Mole 1.48.1 by reading the dispatcher's routes and each command's
-argument parsing — not from the help text, which omits several flags.
+Re-audited against **Mole 1.71.0** (2026-11-12) by reading the dispatcher's
+routes and each script's argument parsing, not the help text. How dig drives
+each row: **direct** (non-interactive invocation), **bridge** (dig sources
+Mole's functions in `mole-bridge.sh`), **file** (dig writes Mole's config
+through Mole's own writer), **Terminal** (`TerminalHandoff` — Mole requires a
+person at a real terminal, or `sudo`).
 
-| Mole surface | dig | Notes |
-|---|---|---|
-| `clean` | ✅ | Preview + per-item review |
-| `clean --dry-run` | ✅ | How the review screen works |
-| `clean --whitelist` | ✅ | Editor sheet, 79 protectable caches |
-| `clean --external PATH` | ❌ | Cleaning a mounted external volume |
-| `uninstall` | ✅ | Apps section |
-| `uninstall --list` | ✅ | Inventory |
-| `uninstall --dry-run` | ✅ | Mandatory preview |
-| `uninstall --permanent` | ❌ | dig always uses Mole's default mode |
-| `uninstall --whitelist` | n/a | **Does not exist** — Mole errors and points at clean/optimize |
-| `optimize` | ✅ | Streamed log |
-| `optimize --dry-run` | ✅ | Preview button |
-| `optimize --whitelist` | ✅ | Same sheet, optimize mode |
-| `analyze` | ✅ | Treemap |
-| `analyze <external>` | ⚠️ | Can browse to it; not surfaced as a feature |
-| `status` | ✅ | Burrow |
-| `status --watch/--interval` | ✅ | Drives the dashboard |
-| `history` | ✅ | Timeline |
-| `history --limit` | ⚠️ | Client supports it; UI does not expose it |
-| `purge` | ✅ | Via Mole's own scan |
-| `purge --paths` | ❌ | **No UI to configure scan directories** |
-| `purge --include-empty` | ❌ | Show zero-size artifacts |
-| `installer` | ✅ | Via Mole's own scan |
-| `installer --type/--max-depth/--hidden/--no-ignore` | ❌ | Scan filters |
-| `touchid` | ❌ | **Enable Touch ID for sudo — entirely missing** |
-| `update` | ❌ | Tracked as M5 |
-| `remove` | ❌ | Uninstall Mole itself |
-| `completion` | ❌ | Shell completion; arguably out of scope for a GUI |
-| `mo` interactive menu | n/a | dig *is* the menu |
+| Mole surface | dig | How | Notes |
+|---|---|---|---|
+| `clean` | ✅ | direct | Review + per-item keep via the whitelist; permanent, confirmed |
+| `clean --dry-run` | ✅ | direct | The review screen; 1.71 annotations parsed |
+| `clean --whitelist` | ✅ | bridge | Editor; mandatory safety set shown locked |
+| `clean --external PATH` | ✅ | direct | Offered when an external drive is mounted; ⚠️ not yet run against a real drive |
+| `clean` system caches (needs sudo) | ⚠️ | — | Skipped unprivileged, as Mole does; full clean needs M9 or Mole in Terminal |
+| `uninstall --list` | ✅ | direct | Inventory |
+| `uninstall NAME --dry-run` | ✅ | direct | Exits 4 on success in 1.71 |
+| `uninstall NAME` | ✅ | Terminal | 1.71 refuses confirmation without a TTY, by design |
+| `uninstall --permanent` | ✅ | Terminal | Opt-in toggle |
+| `uninstall --with-data` | ✅ | Terminal | Offered when the preview lists kept personal data |
+| `optimize` / `--dry-run` | ✅ | direct | Streamed log; admin steps skipped unprivileged |
+| `optimize` with admin steps | ✅ | Terminal | "Run with administrator access" |
+| `optimize --whitelist` | ✅ | bridge | Same editor, optimize mode |
+| `analyze --json PATH` | ✅ | direct | Treemap; partial scans flagged |
+| `analyze --json` (no path) | ✅ | direct | Whole-Mac overview, as a list (entries overlap) |
+| `analyze` external volume | ✅ | direct | Volume picker |
+| `status` / `--watch --interval` | ✅ | direct | One stream app-wide |
+| `status --proc-cpu-alerts/-threshold/-window` | ✅ | direct | Settings; alerts shown in Burrow |
+| `history --json` | ✅ | direct | Timeline |
+| `history --limit N` | ✅ | direct | Picker; Mole's default is 20 |
+| `purge` (scan + remove) | ✅ | bridge | Mole's scan; removal via `mole_delete` to the Trash |
+| `purge --paths` | ✅ | file | Folder editor via `write_purge_config` |
+| `purge --include-empty` | ✅ | bridge | Toggle; hidden by default, as Mole does |
+| `purge --yes` | n/a | — | Selects everything non-recent; dig's per-item selection supersedes it |
+| `installer` | ✅ | bridge | Mole's scan (NUL-separated in 1.71); removal to the Trash |
+| `installer --dry-run` | n/a | — | Needs a TTY selector; the bridge scan is the preview |
+| `touchid status` | ✅ | direct | Mole section |
+| `touchid enable/disable` | ✅ | Terminal | Dry-run preview first; needs sudo |
+| `slim --dry-run` | ✅ | direct | Mole section: Intel code reclaimable |
+| `slim` | ✅ | Terminal | Mole's own picker; no per-app arguments exist |
+| `update` | ✅ | Terminal | `brew upgrade mole` for Homebrew installs; dig never runs `mo update` |
+| `remove` / `--dry-run` | ✅ | direct + Terminal | Preview, then Terminal behind a warning |
+| `completion` | n/a | Terminal | A shell feature; optional handoff |
+| `--debug` (global) | ⏳ | — | Could back a "verbose log" toggle |
+| `mo` interactive menu | n/a | — | dig *is* the menu |
 
-**Parity score: 15 of 25 rows complete, 2 partial, 8 missing.**
+Removed or never real: `installer --type/--max-depth/--hidden/--no-ignore`
+(internal `fd` arguments, never user flags); `uninstall --whitelist` (errors);
+`clean --select/--categories/--exclude` (removed upstream).
 
-(25 not 26: `uninstall --whitelist` turned out not to exist.)
-
-Note: `clean --select`, `--categories` and `--exclude` no longer exist — Mole
-removed them and now directs users to `--dry-run` plus `--whitelist`, which is
-exactly what dig's review screen does. That design is confirmed, not superseded.
-
----
+**Parity: every user-facing row is ✅ or a justified n/a, except** `clean`'s
+system-cache steps (need the M9 privileged helper, or Mole in Terminal) and the
+global `--debug` toggle.
 
 ## Milestones
 
@@ -292,7 +299,9 @@ Plan: `~/.claude/plans/i-need-a-comprehensive-cryptic-metcalfe.md`.
 - ⏳ Step 7: real Clean/Purge/Installers pass on a throwaway macOS account — **needs the owner** (admin rights)
 - ✅ Phase 1: 1.71 preview format, whitelist editor state, NUL-safe scans, installer scan, uninstall via Terminal, version check, medium fixes
 - ✅ Phase 2 steps 14–17: window reopen, Clean review polish, honest Sweep copy + errors, Settings/About/Go menu
-- ⏳ Step 18 accessibility pass, Phase 3 parity, Phase 4 local install
+- ✅ Step 18 accessibility pass
+- ✅ Phase 3 parity: re-audited against 1.71; every row ✅ or justified n/a except system-cache clean (needs M9) and a `--debug` toggle
+- ⏳ Phase 4: local install script written; throwaway-account run still needs the owner
 
 ## Next up
 
