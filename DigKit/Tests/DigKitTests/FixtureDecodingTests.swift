@@ -98,6 +98,21 @@ struct SystemStatusTests {
 @Suite("AnalyzeResult decoding")
 struct AnalyzeResultTests {
 
+    /// Mole 1.71's machine-wide overview (`mo analyze --json` with no path).
+    /// Its entries overlap — Home contains Downloads — so they are not a
+    /// partition and must not be drawn as one treemap.
+    @Test("the overview decodes, with insights flagged and partial scans reported")
+    func overview() throws {
+        let result = try Fixture.decode(AnalyzeResult.self, "analyze-overview.json")
+        #expect(result.overview)
+        #expect(result.isPartial, "scan_status 'partial' must surface, not vanish")
+        #expect(result.entries.count == 10)
+        let downloads = try #require(result.entries.first { $0.path.hasSuffix("/Downloads") })
+        // 1.71 sends `insight: true`; 1.48 sent a string. Either way it counts.
+        #expect(downloads.isInsight)
+        #expect(result.entries.first?.isInsight == false)
+    }
+
     @Test("decodes one directory level")
     func decodesFixture() throws {
         let result = try Fixture.decode(AnalyzeResult.self, "analyze.json")

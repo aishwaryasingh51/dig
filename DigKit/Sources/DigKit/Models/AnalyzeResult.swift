@@ -16,9 +16,14 @@ public struct AnalyzeResult: Decodable, Sendable {
     public let largeFiles: [LargeFile]
     public let totalSize: Int
     public let totalFiles: Int
+    /// "complete" or "partial" (Mole 1.71+). Partial means some of the tree
+    /// could not be read — usually permissions — so sizes are a lower bound.
+    public let scanStatus: String
+
+    public var isPartial: Bool { scanStatus == "partial" }
 
     enum CodingKeys: String, CodingKey {
-        case path, overview, entries
+        case path, overview, entries, scanStatus = "scan_status"
         case largeFiles = "large_files"
         case totalSize = "total_size", totalFiles = "total_files"
     }
@@ -31,6 +36,7 @@ public struct AnalyzeResult: Decodable, Sendable {
         largeFiles = c.v(.largeFiles, [])
         totalSize = c.v(.totalSize, 0)
         totalFiles = c.v(.totalFiles, 0)
+        scanStatus = c.v(.scanStatus, "complete")
     }
 
     public struct Entry: Decodable, Sendable, Identifiable {
@@ -38,8 +44,10 @@ public struct AnalyzeResult: Decodable, Sendable {
         public var name = "", path = ""
         public var size = 0
         public var isDir = false
-        /// Present only on some entries — absent for most.
+        /// Present only on some entries. Mole 1.48 sent a string; 1.71 sends
+        /// `true` for entries its overview calls out ("Old Downloads (90d+)").
         public var insight: String?
+        public var isInsight: Bool { insight.map { !$0.isEmpty && $0 != "false" } ?? false }
         public var cleanable: Bool?
         public var lastAccess: String?
 
@@ -52,7 +60,12 @@ public struct AnalyzeResult: Decodable, Sendable {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             name = c.v(.name, ""); path = c.v(.path, "")
             size = c.v(.size, 0); isDir = c.v(.isDir, false)
-            insight = c.v(.insight); cleanable = c.v(.cleanable)
+            if let flag: Bool = c.v(.insight) {
+                insight = flag ? "true" : nil
+            } else {
+                insight = c.v(.insight)
+            }
+            cleanable = c.v(.cleanable)
             lastAccess = c.v(.lastAccess)
         }
     }

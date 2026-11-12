@@ -117,7 +117,7 @@ struct LiveCLITests {
             at: temp.appending(path: "nested"), withIntermediateDirectories: true
         )
 
-        let result = try await client.analyze(temp)
+        let result = try await client.analyze(temp as URL?)
 
         #expect(result.totalSize > 0)
         #expect(result.entries.contains { $0.name == "block.bin" })

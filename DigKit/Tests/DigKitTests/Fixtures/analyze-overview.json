@@ -1,0 +1,85 @@
+{
+  "scan_status": "partial",
+  "path": "/",
+  "overview": true,
+  "entries": [
+    {
+      "scan_status": "complete",
+      "name": "Home",
+      "path": "/Users/testuser",
+      "size": 52995940707,
+      "is_dir": true
+    },
+    {
+      "scan_status": "complete",
+      "name": "Applications",
+      "path": "/Applications",
+      "size": 35457249280,
+      "is_dir": true
+    },
+    {
+      "scan_status": "partial",
+      "name": "System Library",
+      "path": "/Library",
+      "size": 32160235520,
+      "is_dir": true
+    },
+    {
+      "scan_status": "complete",
+      "name": "Old Downloads (90d+)",
+      "path": "/Users/testuser/Downloads",
+      "size": 23972618108,
+      "is_dir": true,
+      "insight": true
+    },
+    {
+      "scan_status": "complete",
+      "name": "Xcode Simulators",
+      "path": "/Users/testuser/Library/Developer/CoreSimulator/Devices",
+      "size": 1947832320,
+      "is_dir": true,
+      "insight": true
+    },
+    {
+      "scan_status": "complete",
+      "name": "Spotify Cache",
+      "path": "/Users/testuser/Library/Application Support/Spotify/PersistentCache",
+      "size": 877076480,
+      "is_dir": true,
+      "insight": true
+    },
+    {
+      "scan_status": "complete",
+      "name": "Xcode DerivedData",
+      "path": "/Users/testuser/Library/Developer/Xcode/DerivedData",
+      "size": 242675712,
+      "is_dir": true,
+      "insight": true,
+      "cleanable": true
+    },
+    {
+      "scan_status": "complete",
+      "name": "Homebrew Cache",
+      "path": "/Users/testuser/Library/Caches/Homebrew",
+      "size": 41025536,
+      "is_dir": true,
+      "insight": true
+    },
+    {
+      "scan_status": "complete",
+      "name": "System Logs",
+      "path": "/Users/testuser/Library/Logs",
+      "size": 1769472,
+      "is_dir": true,
+      "insight": true
+    },
+    {
+      "scan_status": "unavailable",
+      "name": "User Library",
+      "path": "/Users/testuser/Library",
+      "size": 0,
+      "is_dir": true
+    }
+  ],
+  "total_size": 147696423135
+}

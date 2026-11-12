@@ -57,9 +57,52 @@ final class AnalyzeModel {
 
     var canGoUp: Bool { trail.count > 1 }
 
+    // MARK: - Machine-wide overview
+
+    /// `mo analyze --json` with no path: Mole's ranked list of the biggest
+    /// places on the Mac, plus the ones it calls out (old downloads, simulator
+    /// images). Its entries overlap, so it is shown as a list, never a treemap.
+    private(set) var overview: AnalyzeResult?
+    private(set) var overviewError: String?
+    private(set) var showingOverview = false
+    private(set) var isLoadingOverview = false
+    /// Whether the current tree was entered from the overview, for "back".
+    private(set) var cameFromOverview = false
+
+    func openOverview() {
+        showingOverview = true
+        guard overview == nil, !isLoadingOverview else { return }
+        Task { await loadOverview() }
+    }
+
+    func reloadOverview() {
+        overview = nil
+        Task { await loadOverview() }
+    }
+
+    private func loadOverview() async {
+        isLoadingOverview = true
+        overviewError = nil
+        defer { isLoadingOverview = false }
+        do {
+            overview = try await client.analyze(nil)
+        } catch {
+            overviewError = ErrorText.describe(error)
+        }
+    }
+
+    func explore(_ entry: AnalyzeResult.Entry) {
+        showingOverview = false
+        cameFromOverview = true
+        start(at: URL(filePath: entry.path))
+    }
+
+    func backToOverview() { showingOverview = true }
+
     // MARK: - Navigation
 
     func start(at url: URL) {
+        showingOverview = false
         trail = [url]
         load(url)
     }

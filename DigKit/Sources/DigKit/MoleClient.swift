@@ -60,11 +60,12 @@ public struct MoleClient: Sendable {
         )
     }
 
-    /// One directory level. The flag must precede the path.
-    public func analyze(_ path: URL) async throws -> AnalyzeResult {
-        try await MoleProcess.runChecked(
-            invocation(["analyze", "--json", path.path(percentEncoded: false)])
-        ).decode(AnalyzeResult.self)
+    /// One directory level, or with no path Mole's machine-wide overview.
+    /// The flag must precede the path.
+    public func analyze(_ path: URL?) async throws -> AnalyzeResult {
+        var args = ["analyze", "--json"]
+        if let path { args.append(path.path(percentEncoded: false)) }
+        return try await MoleProcess.runChecked(invocation(args)).decode(AnalyzeResult.self)
     }
 
     public func appInventory() async throws -> [AppInventoryItem] {

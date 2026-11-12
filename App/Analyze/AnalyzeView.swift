@@ -14,17 +14,10 @@ struct AnalyzeView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            switch model.phase {
-            case .idle:
-                IdlePicker { model.start(at: $0) }
-            case .scanning where model.result == nil:
-                Busy(path: model.current)
-            case .failed(let message):
-                Failure(message: message) { model.rescan() }
-            case .scanning, .ready:
-                breadcrumb
-                treemap
-                footer
+            if model.showingOverview {
+                OverviewList(model: model)
+            } else {
+                tree
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -32,10 +25,38 @@ struct AnalyzeView: View {
         .navigationTitle("Analyze")
     }
 
+    @ViewBuilder
+    private var tree: some View {
+        VStack(spacing: 0) {
+            switch model.phase {
+            case .idle:
+                IdlePicker(start: { model.start(at: $0) }, overview: { model.openOverview() })
+            case .scanning where model.result == nil:
+                Busy(path: model.current)
+            case .failed(let message):
+                Failure(message: message) { model.rescan() }
+            case .scanning, .ready:
+                breadcrumb
+                if model.result?.isPartial == true {
+                    PartialNotice()
+                }
+                treemap
+                footer
+            }
+        }
+    }
+
     // MARK: - Breadcrumb
 
     private var breadcrumb: some View {
         HStack(spacing: 6) {
+            if model.cameFromOverview {
+                Button { model.backToOverview() } label: {
+                    Label("Overview", systemImage: "list.bullet")
+                }
+                .buttonStyle(.glass)
+                .help("Back to the whole-Mac overview")
+            }
             Button { model.goUp() } label: {
                 Image(systemName: "chevron.up")
             }
@@ -203,6 +224,15 @@ struct AnalyzeView: View {
 
 private struct IdlePicker: View {
     let start: (URL) -> Void
+    let overview: () -> Void
+
+    /// Mounted volumes other than the startup disk — `mo analyze` takes any
+    /// path, external drives included.
+    private var volumes: [URL] {
+        (FileManager.default.mountedVolumeURLs(
+            includingResourceValuesForKeys: [.volumeNameKey], options: [.skipHiddenVolumes]
+        ) ?? []).filter { $0.path(percentEncoded: false) != "/" }
+    }
 
     var body: some View {
         VStack(spacing: 14) {
@@ -216,9 +246,21 @@ private struct IdlePicker: View {
                 .foregroundStyle(Color.digTextSecondary)
 
             HStack(spacing: 10) {
-                Button("Home") { start(URL(filePath: NSHomeDirectory())) }
+                Button("Whole Mac") { overview() }
                     .buttonStyle(.glassProminent)
                     .tint(.digClay)
+                    .help("Mole’s overview of the biggest places on this Mac")
+                Button("Home") { start(URL(filePath: NSHomeDirectory())) }
+                    .buttonStyle(.glass)
+                if !volumes.isEmpty {
+                    Menu("Volume") {
+                        ForEach(volumes, id: \.self) { volume in
+                            Button(volume.lastPathComponent) { start(volume) }
+                        }
+                    }
+                    .menuStyle(.button)
+                    .fixedSize()
+                }
                 Button("Choose folder…") {
                     let panel = NSOpenPanel()
                     panel.canChooseDirectories = true
@@ -268,5 +310,116 @@ private struct Failure: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(24)
+    }
+}
+
+/// Mole could not read part of the tree — usually a permission — so sizes
+/// are a lower bound, and the screen says so instead of implying a full count.
+private struct PartialNotice: View {
+    var body: some View {
+        Label("Some folders here couldn’t be read, so sizes are a lower bound. Granting dig Full Disk Access lets Mole see everything.",
+              systemImage: "exclamationmark.circle")
+            .font(.caption)
+            .foregroundStyle(Color.digTextSecondary)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Mole's machine-wide overview as a ranked list. Not a treemap: its entries
+/// overlap (Home contains Downloads), so areas would double-count.
+private struct OverviewList: View {
+    let model: AnalyzeModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Whole Mac")
+                    .font(.headline)
+                    .foregroundStyle(Color.digText)
+                if let total = model.overview?.totalSize, total > 0 {
+                    Text(ByteString.format(total))
+                        .font(.callout.monospacedDigit())
+                        .foregroundStyle(Color.digTextSecondary)
+                }
+                Spacer()
+                if model.isLoadingOverview { ProgressView().controlSize(.small) }
+                Button("Rescan") { model.reloadOverview() }
+                    .buttonStyle(.glass)
+                    .disabled(model.isLoadingOverview)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(.bar)
+
+            if let error = model.overviewError {
+                Text(error)
+                    .foregroundStyle(Color.digTextSecondary)
+                    .padding(24)
+                Spacer()
+            } else if let overview = model.overview {
+                if overview.isPartial { PartialNotice() }
+                list(overview)
+            } else {
+                VStack(spacing: 12) {
+                    ProgressView().controlSize(.large)
+                    Text("Mole is measuring the whole Mac — this takes about half a minute.")
+                        .foregroundStyle(Color.digTextSecondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+    }
+
+    private func list(_ overview: AnalyzeResult) -> some View {
+        let biggest = max(overview.entries.map(\.size).max() ?? 1, 1)
+        return ScrollView {
+            LazyVStack(spacing: 8) {
+                ForEach(overview.entries) { entry in
+                    Button { model.explore(entry) } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(entry.name)
+                                    .font(.callout.weight(.medium))
+                                    .foregroundStyle(Color.digText)
+                                if entry.isInsight {
+                                    Text("worth a look")
+                                        .font(.caption2)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 1)
+                                        .background(Color.digAmber.opacity(0.2), in: .capsule)
+                                        .foregroundStyle(Color.digAmber)
+                                }
+                                Spacer()
+                                Text(ByteString.format(entry.size))
+                                    .font(.callout.monospacedDigit())
+                                    .foregroundStyle(Color.digTextSecondary)
+                            }
+                            GeometryReader { geo in
+                                Capsule()
+                                    .fill(Color.digClay.opacity(0.55))
+                                    .frame(width: max(4, geo.size.width * Double(entry.size) / Double(biggest)))
+                            }
+                            .frame(height: 5)
+                            Text(entry.path)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(Color.digTextSecondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        .padding(12)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .digInteractiveCard(cornerRadius: 12)
+                    .help("Explore \(entry.path)")
+                    .accessibilityLabel(entry.name)
+                    .accessibilityValue("\(ByteString.format(entry.size))\(entry.isInsight ? ", worth a look" : ""), \(entry.path)")
+                    .accessibilityHint("Opens it in the disk map")
+                }
+            }
+            .padding(16)
+        }
     }
 }

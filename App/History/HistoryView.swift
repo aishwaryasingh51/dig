@@ -16,6 +16,9 @@ final class HistoryModel {
     private(set) var log: HistoryLog?
 
     private let client: MoleClient
+    /// `mo history --limit N`, 1–200. Nil leaves Mole's default.
+    var limit: Int? = nil
+    static let limits = [20, 50, 100, 200]
 
     init(client: MoleClient) {
         self.client = client
@@ -24,7 +27,7 @@ final class HistoryModel {
     func load() async {
         phase = .loading
         do {
-            log = try await client.history()
+            log = try await client.history(limit: limit)
             phase = .ready
         } catch {
             phase = .failed(ErrorText.describe(error))
@@ -65,6 +68,18 @@ struct HistoryView: View {
         .background(Color.digBackground)
         .navigationTitle("History")
         .task { await model.load() }
+        .toolbar {
+            ToolbarItem {
+                Picker("Show", selection: Binding(
+                    get: { model.limit ?? 0 },
+                    set: { model.limit = $0 == 0 ? nil : $0; Task { await model.load() } }
+                )) {
+                    Text("Mole’s default").tag(0)
+                    ForEach(HistoryModel.limits, id: \.self) { Text("Last \($0)").tag($0) }
+                }
+                .help("How many recent entries Mole returns (mo history --limit)")
+            }
+        }
     }
 
     @ViewBuilder
