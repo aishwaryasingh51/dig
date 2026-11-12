@@ -143,4 +143,26 @@ struct PathKnowledgeTests {
     func namingRefusesToGuess() {
         #expect(PathKnowledge.appName(in: "/var/folders/2f/abc/T/x") == nil)
     }
+
+    /// Rows Mole 1.71 offers that the table did not recognise. Suggestions in
+    /// particular is learned personal data, which a user deciding what to
+    /// delete deserves to be told.
+    @Test("Mole 1.71 candidates that were unrecognised now have checked entries", arguments: [
+        "~/Library/Suggestions/email-to-name.kvcache",
+        "~/Library/Suggestions/Harvesting",
+        "~/Library/Developer/Xcode/DerivedData/ModuleCache.noindex",
+        "~/Library/Developer/Xcode/DerivedData/dig-aajligfcryjlfkdjnfgqcwwruwqm",
+        "~/.Trash/.DS_Store",
+    ])
+    func newEntries(_ path: String) {
+        let explanation = PathKnowledge.explain(path.replacingOccurrences(of: "~", with: NSHomeDirectory()))
+        #expect(explanation.confidence == .known)
+    }
+
+    @Test("Suggestions is described as learned data, not a cache")
+    func suggestionsIsNotCalledACache() {
+        let e = PathKnowledge.explain(NSHomeDirectory() + "/Library/Suggestions/journals")
+        #expect(e.afterEffect?.contains("not a download cache") == true)
+    }
 }
+

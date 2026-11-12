@@ -103,6 +103,23 @@ public enum PathKnowledge {
             "Packages npx downloaded to run one-off commands.",
             after: "The next `npx` run of that package downloads it again.",
             .known)),
+        // Verified 2026-11-12: suggestd (CoreSuggestions) holds 35 files open
+        // here; the names (email-to-name, phone-to-name, Harvesting) say what
+        // it learns. Mole 1.71 lists several of them. Not a download cache.
+        ("/Library/Suggestions", PathExplanation(
+            "What Siri Suggestions has learned on this Mac (the suggestd service) — for example which names go with which email addresses and phone numbers, picked up from your mail and messages.",
+            after: "Suggested names and contacts in Mail, Messages and search start over, and macOS relearns them as you use it. This is learned data, not a download cache.",
+            .known)),
+        // Verified: per-project folders (Build, Index.noindex, Logs,
+        // SourcePackages) beside ModuleCache.noindex and CompilationCache.
+        ("/Library/Developer/Xcode/DerivedData", PathExplanation(
+            "Xcode's build output for your projects — compiled products, code indexes and shared module caches.",
+            after: "The next build of each project takes longer and Xcode re-indexes for code completion. Your source code and project settings are not kept here.",
+            .known)),
+        ("/.Trash/.DS_Store", PathExplanation(
+            "Finder's view settings for the Trash window — icon positions and sort order.",
+            after: "Finder forgets how the Trash window was arranged.",
+            .known)),
         ("/Library/Developer/XCTestDevices", PathExplanation(
             "Throwaway simulator devices Xcode creates while running tests.",
             after: "Xcode recreates them on the next test run.",
