@@ -153,7 +153,7 @@ private struct RemovalSheet: View {
                 .padding(10)
                 .digCard(cornerRadius: 10)
 
-                Text("Items go to the Trash where Mole can send them there.")
+                Text("Mole moves the app and these leftovers to the Trash, so you can put them back until you empty it. Anything Mole cannot move is left in place and reported.")
                     .font(.caption)
                     .foregroundStyle(Color.digTextSecondary)
 
@@ -162,7 +162,7 @@ private struct RemovalSheet: View {
                         .buttonStyle(.glass)
                         .keyboardShortcut(.cancelAction)
                     Spacer()
-                    Button("Remove") { Task { await model.confirmRemoval() } }
+                    Button("Move to Trash") { Task { await model.confirmRemoval() } }
                         .buttonStyle(.glassProminent)
                         .tint(.digRust)
                 }

@@ -4,6 +4,7 @@ import DigKit
 /// Shared screen for Purge and Installers.
 struct SweepView: View {
     @State private var model: SweepModel
+    @State private var confirming = false
 
     init(kind: SweepModel.Kind, client: MoleClient) {
         _model = State(initialValue: SweepModel(kind: kind, client: client))
@@ -33,6 +34,18 @@ struct SweepView: View {
         .background(Color.digBackground)
         .navigationTitle(model.kind.title)
         .alert(isPresented: doneAlert) { doneAlertContent }
+        .confirmationDialog(
+            "Move \(model.selectedCandidates.count) \(model.selectedCandidates.count == 1 ? "item" : "items") (\(ByteString.format(model.selectedBytes))) to the Trash?",
+            isPresented: $confirming,
+            titleVisibility: .visible
+        ) {
+            Button("Move to Trash", role: .destructive) {
+                Task { await model.removeSelected() }
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("Mole moves them to the Trash, so you can put them back until you empty it. If the Trash is unavailable, Mole refuses rather than deleting.")
+        }
     }
 
     private var doneAlert: Binding<Bool> {
@@ -97,9 +110,9 @@ struct SweepView: View {
                 .buttonStyle(.glass)
 
             Button {
-                Task { await model.removeSelected() }
+                confirming = true
             } label: {
-                Label("Move to Trash", systemImage: "trash")
+                Label("Move to Trash…", systemImage: "trash")
             }
             .buttonStyle(.glassProminent)
             .tint(.digClay)

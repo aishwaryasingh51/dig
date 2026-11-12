@@ -173,8 +173,13 @@ writes the whitelist — it is called from `RuntimeState.resolve()`.
 `CleanReviewModel` stores the paths the user **unticked**, not the ones they
 kept ticked. Mole has no "clean only these" mode, so the ticked set is never
 handed to a delete command — the unticked set becomes whitelist protection.
-Keep it that way: a lost entry then means an item gets cleaned (recoverable from
-the Trash, logged in history) rather than something unseen being deleted.
+Keep it that way: a lost entry then means an item the user *saw and was offered*
+gets cleaned, rather than dig handing Mole a delete list it might have got wrong.
+
+This is **not** a "recoverable" failure — `mo clean` deletes permanently (its
+history shows `trashed: 0`). An earlier version of this note claimed lost
+entries were recoverable from the Trash; they are not. That is why the Clean
+button opens a confirmation stating the deletion is permanent.
 
 ### 4. Parse failures must fail toward under-cleaning
 

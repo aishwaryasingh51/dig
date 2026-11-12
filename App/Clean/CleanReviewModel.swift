@@ -11,10 +11,12 @@ import DigKit
 /// the **deselected** paths — the ones to protect for the duration of the run.
 ///
 /// That asymmetry is deliberate and load-bearing: if dig loses track of a
-/// deselection the item gets cleaned, which is recoverable from the Trash and
-/// visible in history. If it were the other way round — tracking an allow-list
-/// and passing it to a delete command — a lost entry would mean deleting
-/// something the user never saw.
+/// deselection, an item the user saw in the preview gets cleaned. If it were the
+/// other way round — tracking an allow-list and passing it to a delete command —
+/// a lost entry could mean deleting something the user never saw.
+///
+/// Neither failure is recoverable: `mo clean` deletes permanently, never via the
+/// Trash. The view confirms before cleaning and says so.
 @Observable
 @MainActor
 final class CleanReviewModel {

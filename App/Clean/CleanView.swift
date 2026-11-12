@@ -8,6 +8,7 @@ struct CleanView: View {
     @State private var model: CleanReviewModel
     @State private var expanded: Set<String> = []
     @State private var showingWhitelist = false
+    @State private var confirmingClean = false
 
     init(client: MoleClient) {
         self.client = client
@@ -46,6 +47,32 @@ struct CleanView: View {
         .sheet(isPresented: $showingWhitelist) {
             WhitelistView(mode: .clean, client: client)
         }
+        .confirmationDialog(
+            "Permanently delete \(model.selectedCount) \(model.selectedCount == 1 ? "item" : "items") (\(ByteString.format(model.selectedBytes)))?",
+            isPresented: $confirmingClean,
+            titleVisibility: .visible
+        ) {
+            Button("Delete permanently", role: .destructive) {
+                Task { await model.clean() }
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text(cleanConfirmationMessage)
+        }
+    }
+
+    /// Mole deletes cache paths outright — `mo clean` never routes them through
+    /// the Trash — so the dialog says so in plain words rather than implying
+    /// the run can be undone.
+    private var cleanConfirmationMessage: String {
+        var lines = ["Mole deletes these outright. They do not go to the Trash and cannot be restored; apps rebuild their caches as they need them."]
+        if model.protectedCount > 0 {
+            lines.append("The \(model.protectedCount) you unticked will be kept.")
+        }
+        if model.unreadableLineCount > 0 {
+            lines.append("\(model.unreadableLineCount) entries dig could not read will be cleaned as Mole normally would.")
+        }
+        return lines.joined(separator: "\n\n")
     }
 
     // MARK: - Review
@@ -96,9 +123,9 @@ struct CleanView: View {
                 .buttonStyle(.glass)
 
             Button {
-                Task { await model.clean() }
+                confirmingClean = true
             } label: {
-                Label("Clean", systemImage: "sparkles")
+                Label("Clean…", systemImage: "sparkles")
             }
             .buttonStyle(.glassProminent)
             .tint(.digClay)
@@ -317,7 +344,7 @@ private struct IdleView: View {
             Text("See what dig would clear out")
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(Color.digText)
-            Text("dig runs a dry run first. You review every item, untick anything\nyou want to keep, and nothing is removed until you say so.")
+            Text("dig runs a dry run first. You review every item, untick anything\nyou want to keep, and nothing is removed until you confirm.\nMole deletes caches permanently — they skip the Trash.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Color.digTextSecondary)
             Button("Scan", action: scan)
