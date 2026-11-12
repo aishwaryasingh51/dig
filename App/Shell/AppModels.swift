@@ -15,6 +15,8 @@ import DigKit
 final class AppModels {
     let client: MoleClient
     let gate = OperationGate()
+    /// Shared with the menu bar: one `mo status --watch` for the whole app.
+    let status: MenuBarMonitor
 
     let clean: CleanReviewModel
     let purge: SweepModel
@@ -28,8 +30,9 @@ final class AppModels {
     private(set) var cliVersion: String?
     var isUntestedVersion: Bool { cliVersion.map { !MoleCompatibility.isTested($0) } ?? false }
 
-    init(client: MoleClient) {
+    init(client: MoleClient, status: MenuBarMonitor) {
         self.client = client
+        self.status = status
         clean = CleanReviewModel(client: client, gate: gate)
         purge = SweepModel(kind: .artifacts, client: client, gate: gate)
         installers = SweepModel(kind: .installers, client: client, gate: gate)

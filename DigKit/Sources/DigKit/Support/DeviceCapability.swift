@@ -103,21 +103,6 @@ public struct DeviceCapability: Sendable, Equatable {
         }
     }
 
-    /// How many clean candidates dig will explain in one background pass.
-    /// Explanations are a convenience, so they must never monopolise the
-    /// machine the user is trying to clean.
-    public var explanationBatchSize: Int {
-        switch tier {
-        case .efficient: 3
-        case .balanced: 8
-        case .generous: 16
-        }
-    }
-
-    /// Whether to generate explanations ahead of being asked. On small machines
-    /// dig waits for the user to open a row.
-    public var prefetchesExplanations: Bool { tier >= .balanced }
-
     /// Human summary for the settings screen.
     public var summary: String {
         let gb = physicalMemory / 1_073_741_824

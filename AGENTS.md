@@ -354,7 +354,9 @@ Liquid Glass API is 26.0+ and dig requires it unconditionally.
 
 Practical consequences of 32 GB / 10 cores: tests run fully parallel, and the
 `status --watch` interval can stay at 2s in the window without noticeable cost.
-Do not add polling loops on top of it — one stream per monitor is enough.
+Do not add polling loops on top of it. There is **one** status stream for the
+whole app, owned by `MenuBarMonitor` at 5s; Burrow borrows it, switching to
+`DeviceCapability.statusInterval` while visible and back on disappear.
 
 ## Licence
 

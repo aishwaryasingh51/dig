@@ -65,7 +65,7 @@ final class RuntimeState {
         source = located
         let client = MoleClient(executable: located.executable)
         self.client = client
-        self.models = AppModels(client: client)
+        self.models = AppModels(client: client, status: menuBar)
         menuBar.start(client: client)
     }
 

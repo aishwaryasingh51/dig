@@ -3,8 +3,8 @@ import DigKit
 
 /// The dashboard. Named for where a mole actually lives.
 struct BurrowView: View {
-    let client: MoleClient
-    @State private var monitor = SystemMonitor()
+    let status: MenuBarMonitor
+    private var monitor: SystemMonitor { status.monitor }
 
     private let columns = [GridItem(.adaptive(minimum: 210), spacing: 16)]
 
@@ -15,7 +15,7 @@ struct BurrowView: View {
                 ConnectingView()
                     .frame(maxWidth: .infinity, minHeight: 420)
             case .failed(let message):
-                MonitorFailureView(message: message) { monitor.start(client: client) }
+                MonitorFailureView(message: message) { status.setInterval(DeviceCapability.current.statusInterval, force: true) }
                     .frame(maxWidth: .infinity, minHeight: 420)
             case .running:
                 if let status = monitor.status {
@@ -25,13 +25,10 @@ struct BurrowView: View {
         }
         .background(Color.digBackground)
         .navigationTitle("Burrow")
-        .task {
-            monitor.start(client: client)
-        }
-        .onDisappear {
-            // Explicit, though the model's deinit would also stop the child.
-            monitor.stop()
-        }
+        // Faster while visible, scaled to the machine; back to the menu bar's
+        // pace when the dashboard is not on screen.
+        .task { status.setInterval(DeviceCapability.current.statusInterval) }
+        .onDisappear { status.setInterval(MenuBarMonitor.idleInterval) }
     }
 
     @ViewBuilder

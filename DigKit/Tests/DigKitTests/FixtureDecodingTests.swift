@@ -188,7 +188,7 @@ struct HistoryTests {
         let deletion = try #require(history.deletions.first)
         #expect(deletion.mode == "trash")
         #expect(deletion.isRecoverable)
-        #expect(deletion.bytes == deletion.sizeKB * 1_000)
+        #expect(deletion.bytes == deletion.sizeKB * 1_024, "Mole sizes with du -k: kibibytes, as everywhere else in dig")
     }
 }
 

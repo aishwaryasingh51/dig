@@ -72,7 +72,8 @@ public struct HistoryLog: Decodable, Sendable {
     public struct Deletion: Decodable, Sendable, Identifiable {
         public var id: String { "\(timestamp)-\(path)" }
         public var timestamp = "", mode = "", status = "", path = ""
-        /// Kilobytes, despite appearing alongside byte-valued fields elsewhere.
+        /// Kibibytes (Mole measures with `du -k`), despite appearing alongside
+    /// byte-valued fields elsewhere.
         public var sizeKB = 0
 
         enum CodingKeys: String, CodingKey {
@@ -85,7 +86,7 @@ public struct HistoryLog: Decodable, Sendable {
             status = c.v(.status, ""); sizeKB = c.v(.sizeKB, 0)
             path = c.v(.path, "")
         }
-        public var bytes: Int { sizeKB * 1_000 }
+        public var bytes: Int { sizeKB * 1_024 }
         /// "trash" is recoverable; anything else was a hard delete.
         public var isRecoverable: Bool { mode == "trash" }
     }

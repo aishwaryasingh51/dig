@@ -89,7 +89,7 @@ struct RootView: View {
     private var detail: some View {
         switch selection {
         case .burrow:
-            BurrowView(client: client)
+            BurrowView(status: models.status)
         case .clean:
             CleanView(model: models.clean, client: client)
         case .analyze:

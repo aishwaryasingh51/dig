@@ -7,11 +7,21 @@ import DigKit
 @Observable
 @MainActor
 final class MenuBarMonitor {
-    private(set) var status: SystemStatus?
-    private var monitor = SystemMonitor()
+    /// The app's single status stream. Burrow borrows it at a faster interval
+    /// while it is on screen rather than starting a second `status-go`.
+    let monitor = SystemMonitor()
+    static let idleInterval: Duration = .seconds(5)
+    private var client: MoleClient?
 
     func start(client: MoleClient) {
-        monitor.start(client: client, interval: .seconds(5))
+        self.client = client
+        monitor.start(client: client, interval: Self.idleInterval)
+    }
+
+    /// Switches the shared stream's cadence; a no-op if it is already there.
+    func setInterval(_ interval: Duration, force: Bool = false) {
+        guard let client, force || monitor.interval != interval else { return }
+        monitor.start(client: client, interval: interval)
     }
 
     func stop() { monitor.stop() }
