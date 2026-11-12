@@ -5,9 +5,14 @@ import DigKit
 struct DigApp: App {
     @State private var runtime = RuntimeState()
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
+    static let mainWindowID = "main"
 
     var body: some Scene {
-        WindowGroup {
+        // A single `Window`, not a `WindowGroup`: the menu bar's "Open dig"
+        // must bring back *this* window after it was closed, and front it when
+        // open — `openWindow(id:)` on a group would stack up duplicates, and
+        // `arrangeInFront` cannot recreate a closed window at all.
+        Window("dig", id: DigApp.mainWindowID) {
             Group {
                 if let models = runtime.models {
                     RootView(models: models)
@@ -25,11 +30,7 @@ struct DigApp: App {
         .windowToolbarStyle(.unified)
 
         MenuBarExtra {
-            MenuBarPanel(status: runtime.menuBar.current) {
-                NSApp.activate(ignoringOtherApps: true)
-                // Reopening asks the existing WindowGroup scene to front itself.
-                NSApp.sendAction(#selector(NSApplication.arrangeInFront(_:)), to: nil, from: nil)
-            }
+            MenuBarPanel(status: runtime.menuBar.current)
         } label: {
             MenuBarLabel(status: runtime.menuBar.current)
         }

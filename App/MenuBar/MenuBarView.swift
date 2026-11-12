@@ -52,7 +52,7 @@ struct MenuBarLabel: View {
 /// The popover behind the menu bar item.
 struct MenuBarPanel: View {
     let status: SystemStatus?
-    let openWindow: () -> Void
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -103,7 +103,10 @@ struct MenuBarPanel: View {
             Divider().overlay(Color.digFur)
 
             HStack {
-                Button("Open dig", action: openWindow)
+                Button("Open dig") {
+                    openWindow(id: DigApp.mainWindowID)
+                    NSApp.activate()
+                }
                     .buttonStyle(.glass)
                 Spacer()
                 Button("Quit") { NSApplication.shared.terminate(nil) }
