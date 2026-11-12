@@ -302,7 +302,7 @@ Plan: `~/.claude/plans/i-need-a-comprehensive-cryptic-metcalfe.md`.
 - ✅ Phase 2 steps 14–17: window reopen, Clean review polish, honest Sweep copy + errors, Settings/About/Go menu
 - ✅ Step 18 accessibility pass
 - ✅ Phase 3 parity: re-audited against 1.71; every row ✅ or justified n/a except system-cache clean (needs M9)
-- ⏳ Phase 4: local install script written; throwaway-account run still needs the owner
+- ✅ Phase 4: `scripts/install-local.sh` — Release build signed with the local Apple Development identity, installed to `/Applications` and launched cleanly 🔬
 
 ### Independent review (2026-11-12)
 
@@ -313,6 +313,19 @@ unfiltered; "trashed" reported for paths already gone; lossy path decoding;
 stale-preview guard bypassable from an open dialog; concurrent Clean dry runs
 via ⌘R; Remove enabled with only hidden rows ticked; a fresh handoff script
 deleted by the next.
+
+## Release checklist (local daily use)
+
+| | |
+|---|---|
+| ✅ | Every parity row ✅ or justified n/a against Mole 1.71 (system-cache clean needs M9) |
+| ✅ | Full suite (158) and live clean suite (4) green — `scripts/check.sh --live` |
+| ✅ | Independent review pass; all 10 findings fixed with tests |
+| ✅ | Release build installed to `/Applications` and launching |
+| ⏳ | **Real Clean / Purge / Installers pass on a throwaway macOS account** — needs the owner (admin rights) |
+| ⏳ | Visual pass of every screen — needs Screen Recording permission for the terminal, or a person |
+| ⏳ | `clean --external` against a real external drive |
+| ⏳ | One week of daily use with no surprises |
 
 ## Next up
 

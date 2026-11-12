@@ -16,7 +16,8 @@ cleanup would remove before it runs.
 
 - macOS 26 (Tahoe) or later
 - Apple Silicon (M1 or newer) — there is no Intel build
-- The Mole CLI: `brew install mole`
+- The Mole CLI: `brew install mole` — dig is tested against the 1.71.x series
+  and says so when the installed Mole is outside it
 
 ## Status
 
@@ -28,22 +29,19 @@ status table, which went stale within a few sessions while progress.md stayed
 current: two copies of the same facts means one of them is wrong. One line that
 points somewhere true beats a table that quietly is not.
 
-All eight sections work. What remains is depth — on-device explanations, a
-self-managing CLI runtime, and a privileged helper for the operations that need
-root.
-
 ## What dig does
 
 | Section | |
 |---|---|
 | **Burrow** | Live dashboard — processor, memory, disk, network, battery, busiest processes |
 | **Clean** | Preview every cache Mole would remove, untick what you want to keep, then clean |
-| **Analyze** | Disk treemap where area is size; drill into any folder |
-| **Apps** | Installed apps with sizes; uninstall behind a mandatory preview |
-| **Purge** | Old build artifacts — `node_modules`, `.build`, `target` |
-| **Installers** | Leftover `.dmg` and `.pkg` files |
+| **Analyze** | Disk treemap where area is size; Mole's whole-Mac overview; external volumes |
+| **Apps** | Installed apps with sizes; Mole's preview, then confirm in Terminal |
+| **Purge** | Build artifacts in your project folders — `node_modules`, `.build`, `target` and the rest of Mole's list |
+| **Installers** | Leftover `.dmg`, `.pkg`, `.iso`, `.xip` and installer `.zip` files |
 | **Optimize** | Refresh caches, flush DNS, repair file associations |
 | **History** | What was removed, and whether it can still be recovered |
+| **Mole** | Touch ID for sudo, slimming Intel code from apps, updating and removing Mole |
 
 ## How it talks to Mole
 
@@ -54,40 +52,43 @@ attaches a pipe, so it gets machine-readable output without passing a flag.
 drives the live dashboard.
 
 Things worth knowing if you work on this — the full list is in
-[CLAUDE.md](CLAUDE.md):
+[AGENTS.md](AGENTS.md):
 
 - **`analyze` needs its flag before the path.** `mo analyze --json ~/Documents`
   works; `mo analyze ~/Documents --json` silently prints nothing.
 - **A watch process must be owned, not just iterated.** Breaking out of a
   `for await` loop does not kill the child if anything still holds the stream.
   `MoleWatch` exists so the lifetime is explicit.
-- **Purge and Installers do not use the CLI.** `mo purge --dry-run` lists
-  nothing without a terminal and `mo installer --dry-run` renders a paginated
-  TUI, so dig enumerates natively and deletes to the Trash itself.
+- **Purge and Installers call Mole's own functions.** Neither command can be
+  driven without a terminal, so `mole-bridge.sh` sources Mole's libraries and
+  calls its scan, whitelist and `mole_delete` routines. No cleaning policy
+  lives in dig.
+- **Some commands need a person at a terminal.** Mole refuses to confirm an
+  uninstall without one, and anything using `sudo` needs a password prompt.
+  dig opens Terminal on the exact command and shows it first.
 
 ## Safety
 
 dig deletes files, so the rules are explicit:
 
-1. Nothing is removed that you did not see and agree to.
-2. Where dig deletes anything itself, it goes to the **Trash** — never
-   `removeItem`.
+1. Nothing is removed that you did not see and agree to, and every destructive
+   action asks first.
+2. Purge, Installers and uninstall go to the **Trash**. **Clean deletes
+   permanently** — that is how `mo clean` works — and its confirmation says so.
 3. A parsing bug must cause under-cleaning, never over-deletion.
-4. A crash mid-operation must not leave your configuration modified.
+4. A crash or quit mid-operation must not leave your configuration modified.
 
-The one file dig writes on your behalf is Mole's whitelist, and it is backed up,
-sentinel-guarded and restored on the next launch if dig dies mid-clean. There
-are 13 tests on that alone.
+The one file dig writes on your behalf during a clean is Mole's whitelist. It is
+backed up byte for byte, sentinel-guarded, written through a symlink if it is
+one, carries Mole's defaults when you had no file, and is restored on the next
+launch if dig dies mid-clean.
 
 ## Building
 
 ```bash
-# App — must use -scheme, not -target
-DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
-  xcodebuild -project dig.xcodeproj -scheme dig -configuration Debug build
-
-# DigKit
-cd DigKit && swift test
+scripts/check.sh            # DigKit tests + app build (the everyday loop)
+scripts/check.sh --live     # also the live clean tests against real Mole
+scripts/install-local.sh    # Release build, signed locally, into /Applications
 ```
 
 The live-CLI tests skip themselves when no `mo` is installed, and are read-only:
