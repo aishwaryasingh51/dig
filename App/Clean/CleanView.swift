@@ -40,7 +40,20 @@ struct CleanView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.digBackground)
         .navigationTitle("Clean")
+        .searchable(text: Binding(get: { model.search }, set: { model.search = $0 }), prompt: "Filter paths")
         .toolbar {
+            ToolbarItem {
+                Button {
+                    let all = Set(model.list?.categories.map(\.id) ?? [])
+                    expanded = expanded == all ? [] : all
+                } label: {
+                    let allOpen = expanded == Set(model.list?.categories.map(\.id) ?? [])
+                    Label(allOpen ? "Collapse all" : "Expand all",
+                          systemImage: allOpen ? "rectangle.compress.vertical" : "rectangle.expand.vertical")
+                }
+                .help("Show or hide every item")
+                .disabled(model.list == nil)
+            }
             ToolbarItem {
                 Button { showingWhitelist = true } label: {
                     Label("Protected paths", systemImage: "hand.raised")
@@ -96,11 +109,21 @@ struct CleanView: View {
                     IncompletePreviewNotice(count: model.unreadableLineCount)
                 }
 
-                ForEach(model.list?.categories ?? []) { category in
+                if model.isFiltering, model.displayedCategories.isEmpty {
+                    Text(model.showingKeptOnly && model.search.isEmpty
+                         ? "Nothing is kept — every item will be cleaned."
+                         : "No items match “\(model.search)”.")
+                        .foregroundStyle(Color.digTextSecondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 40)
+                }
+
+                ForEach(model.displayedCategories) { category in
                     CategorySection(
                         category: category,
                         model: model,
-                        isExpanded: expanded.contains(category.id),
+                        // While filtering, matches are the point: show them.
+                        isExpanded: model.isFiltering || expanded.contains(category.id),
                         toggleExpanded: {
                             if expanded.contains(category.id) {
                                 expanded.remove(category.id)
@@ -123,9 +146,15 @@ struct CleanView: View {
                     .contentTransition(.numericText())
                     .foregroundStyle(Color.digText)
                 if model.protectedCount > 0 {
-                    Text("\(model.protectedCount) kept")
-                        .font(.caption)
-                        .foregroundStyle(Color.digMoss)
+                    Button {
+                        model.showingKeptOnly.toggle()
+                    } label: {
+                        Text(model.showingKeptOnly ? "\(model.protectedCount) kept · show all" : "\(model.protectedCount) kept · review")
+                            .font(.caption)
+                            .foregroundStyle(Color.digMoss)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Show only the items Mole will leave alone")
                 }
             }
 
@@ -180,19 +209,26 @@ private struct CategorySection: View {
         .digCard()
     }
 
+    /// One binding per row; setting it toggles only rows not already there,
+    /// and rows kept by another row's untick stay as Mole will treat them.
+    private var rowBindings: [Binding<Bool>] {
+        category.candidates.map { candidate in
+            Binding(
+                get: { model.isSelected(candidate) },
+                set: { want in
+                    if want != model.isSelected(candidate) { model.toggle(candidate) }
+                }
+            )
+        }
+    }
+
     private var header: some View {
         HStack(spacing: 12) {
-            Toggle(
-                isOn: Binding(
-                    get: { model.selectionState(of: category) != .none },
-                    set: { model.setCategory(category, selected: $0) }
-                )
-            ) { EmptyView() }
+            // `sources:` gives a real mixed state — drawn as a dash and read
+            // by VoiceOver as "mixed" — when only some rows will be removed.
+            Toggle(sources: rowBindings, isOn: \.self) { EmptyView() }
                 .toggleStyle(.checkbox)
                 .labelsHidden()
-                // A part-selected category reads as neither on nor off; dim it
-                // so it is distinguishable from "all ticked".
-                .opacity(model.selectionState(of: category) == .some ? 0.55 : 1)
                 .accessibilityLabel("Select all in \(category.name)")
 
             Button(action: toggleExpanded) {

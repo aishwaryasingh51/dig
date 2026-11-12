@@ -48,6 +48,12 @@ public struct CleanList: Sendable {
         public var id: String { name }
         public let name: String
         public let candidates: [CleanCandidate]
+
+        public init(name: String, candidates: [CleanCandidate]) {
+            self.name = name
+            self.candidates = candidates
+        }
+
         public var bytes: Int { candidates.reduce(0) { $0 + $1.countedBytes } }
     }
 

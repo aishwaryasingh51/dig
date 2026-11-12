@@ -121,6 +121,30 @@ final class CleanReviewModel {
 
     enum SelectionState { case none, some, all }
 
+    // MARK: - Browsing
+
+    var search = ""
+    /// Show only rows Mole will keep, to review the unticks before cleaning.
+    var showingKeptOnly = false
+
+    var isFiltering: Bool { !search.trimmingCharacters(in: .whitespaces).isEmpty || showingKeptOnly }
+
+    /// Categories biggest first, each holding only the rows that pass the
+    /// current filter; empty categories are dropped while filtering.
+    var displayedCategories: [CleanList.Category] {
+        let query = search.trimmingCharacters(in: .whitespaces).lowercased()
+        return (list?.categories ?? [])
+            .sorted { $0.bytes > $1.bytes }
+            .compactMap { category in
+                guard isFiltering else { return category }
+                let rows = category.candidates.filter { candidate in
+                    (query.isEmpty || candidate.path.lowercased().contains(query))
+                        && (!showingKeptOnly || !isSelected(candidate))
+                }
+                return rows.isEmpty ? nil : CleanList.Category(name: category.name, candidates: rows)
+            }
+    }
+
     // MARK: - Totals
 
     var selectedCandidates: [CleanCandidate] {
@@ -149,6 +173,7 @@ final class CleanReviewModel {
         phase = .scanning
         protectedPaths = []
         notice = nil
+        showingKeptOnly = false
         do {
             let preview = try await client.cleanPreview()
             list = preview
