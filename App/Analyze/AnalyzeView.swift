@@ -347,13 +347,25 @@ private struct Failure: View {
 /// are a lower bound, and the screen says so instead of implying a full count.
 private struct PartialNotice: View {
     var body: some View {
-        Label("Some folders here couldn’t be read, so sizes are a lower bound. Granting dig Full Disk Access lets Mole see everything.",
-              systemImage: "exclamationmark.circle")
+        HStack(spacing: 8) {
+            Label("Some folders here couldn’t be read, so sizes are a lower bound. Granting dig Full Disk Access lets Mole see everything.",
+                  systemImage: "exclamationmark.circle")
+                .font(.caption)
+                .foregroundStyle(Color.digTextSecondary)
+            Spacer(minLength: 8)
+            Button("Open Settings") {
+                // Privacy & Security › Full Disk Access.
+                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+            .buttonStyle(.link)
             .font(.caption)
-            .foregroundStyle(Color.digTextSecondary)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .help("Opens Privacy & Security › Full Disk Access, where you can add dig")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
