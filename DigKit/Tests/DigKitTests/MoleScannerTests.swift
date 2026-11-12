@@ -151,8 +151,11 @@ struct MoleScannerTests {
         try Data(repeating: 7, count: 4_096).write(to: victim.appending(path: "blob.bin"))
         defer { try? FileManager.default.removeItem(at: root) }
 
+        // Sandbox HOME too: Mole logs every removal under ~/Library/Logs/mole,
+        // and a test must not write into the user's real history.
         let scanner = MoleScanner(
             executable: source.executable,
+            home: root,
             environment: ["MOLE_TEST_MODE": "1", "MOLE_TEST_TRASH_DIR": trash.path(percentEncoded: false)]
         )
         let candidate = ScanCandidate(

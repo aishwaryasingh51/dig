@@ -26,7 +26,7 @@ final class CleanReviewModel {
         case scanning
         case reviewing
         case cleaning
-        case finished(reclaimed: String, items: Int)
+        case finished(CleanResult)
         /// The user stopped the run. Mole may have removed some items first.
         case stopped
         case failed(String)
@@ -34,6 +34,22 @@ final class CleanReviewModel {
 
     private(set) var phase: Phase = .idle
     private(set) var list: CleanList?
+    /// When the preview on screen was taken.
+    private(set) var scannedAt: Date?
+    /// `mo clean`'s own output, streamed while it runs.
+    private(set) var log: [String] = []
+    /// One-line note shown above the review list, e.g. after an automatic rescan.
+    private(set) var notice: String?
+
+    /// `mo clean` rescans when it runs; it does not replay this preview. The
+    /// older the preview, the more likely Mole finds things the user never
+    /// saw, so past this age dig rescans before letting a clean start.
+    static let maximumPreviewAge: TimeInterval = 10 * 60
+
+    var isPreviewStale: Bool {
+        guard let scannedAt else { return true }
+        return Date().timeIntervalSince(scannedAt) > Self.maximumPreviewAge
+    }
 
     /// Paths the user unticked. These get whitelisted for the run.
     private(set) var protectedPaths: Set<String> = []
@@ -106,9 +122,11 @@ final class CleanReviewModel {
     func scan() async {
         phase = .scanning
         protectedPaths = []
+        notice = nil
         do {
             let preview = try await client.cleanPreview()
             list = preview
+            scannedAt = Date()
             phase = .reviewing
         } catch {
             phase = .failed(String(describing: error))
@@ -122,14 +140,26 @@ final class CleanReviewModel {
         gate.start(.clean) { [self] in await performClean() }
     }
 
+    /// Replaces a stale preview, keeping the user's unticks for paths that are
+    /// still listed, so a rescan does not silently undo their choices.
+    func refreshStalePreview() async {
+        let kept = protectedPaths
+        await scan()
+        guard case .reviewing = phase else { return }
+        let listed = Set(list?.allCandidates.map(\.path) ?? [])
+        protectedPaths = kept.intersection(listed)
+        notice = "The preview was more than 10 minutes old, so dig looked again. Check the list before cleaning."
+    }
+
     func stop() async {
         guard gate.active == .clean else { return }
         await gate.cancelActive()
     }
 
     private func performClean() async {
-        let reclaiming = ByteString.format(selectedBytes)
-        let count = selectedCount
+        let estimate = CleanResult(estimatedBytes: selectedBytes, items: selectedCount)
+        let startedAt = Date()
+        log = []
         phase = .cleaning
 
         do {
@@ -141,13 +171,19 @@ final class CleanReviewModel {
                 : try await MoleWhitelist(executable: client.executable, home: client.home)
                     .saved(.clean)
             try await whitelist.withProtectedPaths(Array(protectedPaths), baseline: baseline) {
-                try await MoleProcess.runChecked(cleanInvocation())
+                try await streamClean()
             }
-            phase = Task.isCancelled ? .stopped : .finished(reclaimed: reclaiming, items: count)
+            if Task.isCancelled {
+                phase = .stopped
+            } else {
+                phase = .finished(await actualResult(since: startedAt) ?? estimate)
+            }
         } catch {
             // Cancellation terminates `mo clean`, which then exits non-zero;
             // that is a stop the user asked for, not a failure.
-            phase = Task.isCancelled ? .stopped : .failed(String(describing: error))
+            phase = Task.isCancelled
+                ? .stopped
+                : .failed("\(error)\n\nYour whitelist is back to how it was before the clean.")
         }
     }
 
@@ -157,11 +193,70 @@ final class CleanReviewModel {
         protectedPaths = []
     }
 
+    /// Runs `mo clean`, appending its output to ``log`` as it arrives.
+    private func streamClean() async throws {
+        let watch = MoleStream.lines(cleanInvocation())
+        try await withTaskCancellationHandler {
+            for try await line in watch.stream {
+                let text = line.strippingANSI().trimmingCharacters(in: .whitespaces)
+                guard !text.isEmpty else { continue }
+                log.append(text)
+                if log.count > 500 { log.removeFirst(log.count - 500) }
+            }
+        } onCancel: {
+            watch.stop()
+        }
+    }
+
+    /// What Mole says it actually did, from its own history — not dig's
+    /// estimate from the preview. Nil when history has no session from this
+    /// run, in which case the estimate is shown and labelled as one.
+    private func actualResult(since start: Date) async -> CleanResult? {
+        guard let history = try? await client.history(limit: 3) else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        let session = history.sessions.first { session in
+            guard session.command == "clean",
+                  let began = formatter.date(from: session.startedAt) else { return false }
+            return began >= start.addingTimeInterval(-5)
+        }
+        return session.map(CleanResult.init(session:))
+    }
+
     private func cleanInvocation() -> MoleInvocation {
         MoleInvocation(
             executable: client.executable,
             arguments: ["clean"],
             environmentOverrides: ["HOME": client.home.path(percentEncoded: false)]
         )
+    }
+}
+
+/// The outcome shown when a clean finishes.
+struct CleanResult: Equatable {
+    /// Human size string.
+    let size: String
+    let items: Int
+    let removed: Int?
+    let skipped: Int?
+    let failed: Int?
+    /// True when the numbers came from Mole's history rather than the preview.
+    let isActual: Bool
+
+    init(estimatedBytes: Int, items: Int) {
+        size = ByteString.format(estimatedBytes)
+        self.items = items
+        removed = nil; skipped = nil; failed = nil
+        isActual = false
+    }
+
+    init(session: HistoryLog.Session) {
+        size = session.size.isEmpty ? "—" : session.size
+        items = session.items
+        removed = session.actions.removed + session.actions.trashed
+        skipped = session.actions.skipped
+        failed = session.actions.failed
+        isActual = true
     }
 }

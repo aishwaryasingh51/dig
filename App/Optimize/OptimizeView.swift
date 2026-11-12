@@ -105,12 +105,6 @@ final class OptimizeModel {
     var isRunning: Bool { if case .running = phase { true } else { false } }
 }
 
-private extension String {
-    func strippingANSI() -> String {
-        guard let pattern = try? Regex("\u{1B}\\[[0-9;]*[A-Za-z]") else { return self }
-        return replacing(pattern, with: "")
-    }
-}
 
 struct OptimizeView: View {
     let client: MoleClient

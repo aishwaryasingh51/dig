@@ -26,13 +26,13 @@ struct CleanView: View {
                 reviewList
                 footer
             case .cleaning:
-                BusyView(title: "Digging…", detail: "Removing the items you kept ticked.") {
+                CleaningView(log: model.log) {
                     Task { await model.stop() }
                 }
             case .stopped:
                 StoppedView { model.reset() }
-            case .finished(let reclaimed, let items):
-                FinishedView(reclaimed: reclaimed, items: items) { model.reset() }
+            case .finished(let result):
+                FinishedView(result: result) { model.reset() }
             case .failed(let message):
                 FailureView(message: message) { Task { await model.scan() } }
             }
@@ -84,6 +84,14 @@ struct CleanView: View {
     private var reviewList: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
+                if let notice = model.notice {
+                    Label(notice, systemImage: "arrow.clockwise")
+                        .font(.callout)
+                        .foregroundStyle(Color.digText)
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .digCard(cornerRadius: 12)
+                }
                 if model.unreadableLineCount > 0 {
                     IncompletePreviewNotice(count: model.unreadableLineCount)
                 }
@@ -127,7 +135,11 @@ struct CleanView: View {
                 .buttonStyle(.glass)
 
             Button {
-                confirmingClean = true
+                if model.isPreviewStale {
+                    Task { await model.refreshStalePreview() }
+                } else {
+                    confirmingClean = true
+                }
             } label: {
                 Label("Clean…", systemImage: "sparkles")
             }
@@ -405,8 +417,7 @@ private struct StoppedView: View {
 }
 
 private struct FinishedView: View {
-    let reclaimed: String
-    let items: Int
+    let result: CleanResult
     let done: () -> Void
 
     var body: some View {
@@ -414,15 +425,71 @@ private struct FinishedView: View {
             Image(systemName: "checkmark.circle")
                 .font(.system(size: 44))
                 .foregroundStyle(Color.digMoss)
-            Text("Freed \(reclaimed)")
+            Text(result.isActual ? "Freed \(result.size)" : "Freed about \(result.size)")
                 .font(.title2.weight(.semibold))
                 .foregroundStyle(Color.digText)
-            Text("\(items) items removed. Check History for the details.")
+            Text(detail)
+                .multilineTextAlignment(.center)
                 .foregroundStyle(Color.digTextSecondary)
             Button("Done", action: done)
                 .buttonStyle(.glass)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// Mole's own counts when its history has them; otherwise the preview's
+    /// estimate, labelled as one rather than passed off as the result.
+    private var detail: String {
+        guard result.isActual, let removed = result.removed else {
+            return "About \(result.items) items, estimated from the preview — Mole did not report totals. History has the details."
+        }
+        var parts = ["\(removed) removed"]
+        if let skipped = result.skipped, skipped > 0 { parts.append("\(skipped) skipped") }
+        if let failed = result.failed, failed > 0 { parts.append("\(failed) failed") }
+        return parts.joined(separator: " · ") + "\nAs reported by Mole. History has every path."
+    }
+}
+
+/// `mo clean`'s own output while it runs, so a long clean is visibly doing
+/// something — and visibly stoppable.
+private struct CleaningView: View {
+    let log: [String]
+    let stop: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                ProgressView().controlSize(.small)
+                Text("Mole is cleaning the items you kept ticked…")
+                    .font(.headline)
+                    .foregroundStyle(Color.digText)
+                Spacer()
+                Button("Stop", action: stop)
+                    .buttonStyle(.glass)
+            }
+            .padding(16)
+            Divider().overlay(Color.digFur)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(Array(log.enumerated()), id: \.offset) { index, line in
+                            Text(line)
+                                .font(.system(.caption, design: .monospaced))
+                                .foregroundStyle(Color.digTextSecondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .id(index)
+                        }
+                    }
+                    .padding(16)
+                    .textSelection(.enabled)
+                }
+                .onChange(of: log.count) {
+                    proxy.scrollTo(log.count - 1, anchor: .bottom)
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Cleaning in progress")
     }
 }
 
@@ -443,9 +510,6 @@ private struct FailureView: View {
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Color.digTextSecondary)
                 .frame(maxWidth: 460)
-            Text("Your whitelist has been restored to how it was.")
-                .font(.caption)
-                .foregroundStyle(Color.digMoss)
             Button("Scan again", action: retry)
                 .buttonStyle(.glass)
         }

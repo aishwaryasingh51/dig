@@ -111,14 +111,3 @@ final class AppsModel {
     }
 }
 
-private extension String {
-    /// Mole colourises even with NO_COLOR set in some code paths; the preview is
-    /// shown verbatim, so escape sequences would otherwise appear as literals.
-    ///
-    /// Built from a string rather than a regex literal — `\u{1B}` inside a
-    /// literal is parsed as Swift source, not as part of the pattern.
-    func strippingANSI() -> String {
-        guard let pattern = try? Regex("\u{1B}\\[[0-9;]*[A-Za-z]") else { return self }
-        return replacing(pattern, with: "")
-    }
-}

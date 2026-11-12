@@ -252,6 +252,8 @@ comment at the relevant code.
 | `get_dir_size_kb` returns 0 for regular files — installers need `du` | `mole-bridge.sh` |
 | Whitelist patterns are stored as `~/…`; the picker's literal `$HOME` matches nothing, and `clean.sh` expands `~`, `$HOME` and `${HOME}` on read | `MoleWhitelist` |
 | `uninstall --whitelist` does not exist — Mole errors and points at clean/optimize | parity matrix |
+| `mo clean` rescans when it runs rather than replaying the preview; dig rescans a preview older than 10 min before allowing a clean, and reports Mole's own counts from `history` afterwards | `CleanReviewModel` |
+| Mole's history timestamps are local time (`date '+%Y-%m-%d %H:%M:%S'`) | `CleanReviewModel.actualResult` |
 | Foundation's `Process` makes each child a process-group leader and `terminate()` signals the group, so cancelling reaches Mole's grandchildren 🔬 | `ProcessTreeTests` |
 | `safe_remove` ends in `rm -rf` and ignores `MOLE_DELETE_MODE`; only `mole_delete` trashes, and it refuses to fall back to permanent 🔬 | `mole-bridge.sh` remove |
 | `mo clean` deletes permanently — `history` shows `trashed: 0` | Clean confirmation |
