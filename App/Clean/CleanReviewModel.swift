@@ -179,6 +179,8 @@ final class CleanReviewModel {
     }
 
     func scan() async {
+        // Two dry runs at once would write the same clean-list.txt.
+        if case .scanning = phase { return }
         phase = .scanning
         protectedPaths = []
         notice = nil
@@ -197,6 +199,12 @@ final class CleanReviewModel {
     /// here or by quitting, and nothing else destructive runs alongside it.
     func clean() {
         guard case .reviewing = phase else { return }
+        // Checked again here, not only when the dialog opened: a confirmation
+        // left open past the limit must not run against the old preview.
+        if isPreviewStale {
+            Task { await refreshStalePreview() }
+            return
+        }
         gate.start(.clean) { [self] in await performClean() }
     }
 

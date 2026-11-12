@@ -162,9 +162,9 @@ public struct MoleScanner: Sendable {
     }
 
     public func scan(_ kind: Kind) async throws -> [ScanCandidate] {
-        let output = try await run(kind.bridgeCommand)
+        let output = try await records(kind.bridgeCommand)
         // NUL-separated records, because a path can contain a newline.
-        return output.split(separator: "\0").compactMap { line in
+        return output.compactMap { line in
             // "<size-kb>\t<path>"
             let parts = line.split(separator: "\t", maxSplits: 1)
             guard parts.count == 2 else { return nil }
@@ -207,10 +207,10 @@ public struct MoleScanner: Sendable {
         guard !candidates.isEmpty else { return RemovalOutcome(removed: [], failed: []) }
 
         let stdin = candidates.map(\.path).joined(separator: "\0") + "\0"
-        let output = try await run("remove", mode.rawValue, stdin: stdin)
+        let output = try await records("remove", mode.rawValue, stdin: stdin)
 
         var succeeded: Set<String> = []
-        for line in output.split(separator: "\n") {
+        for line in output {
             let parts = line.split(separator: "\t", maxSplits: 1)
             guard parts.count == 2, parts[0] == "ok" else { continue }
             succeeded.insert(String(parts[1]))
@@ -237,21 +237,31 @@ public struct MoleScanner: Sendable {
 
     @discardableResult
     private func run(_ arguments: [String], stdin: String? = nil) async throws -> String {
+        try await invoke(arguments, stdin: stdin).stdoutText
+    }
+
+    private func invoke(_ arguments: [String], stdin: String?) async throws -> MoleOutput {
         guard let libexec = locateLibexec() else { throw ScannerError.libexecNotFound }
         guard let bridge = Self.bridgeURL else { throw ScannerError.bridgeMissing }
-
         let output = try await MoleProcess.run(
             MoleInvocation(
                 executable: URL(filePath: "/bin/bash"),
-                arguments: [bridge.path(percentEncoded: false),
-                            libexec.path(percentEncoded: false)] + arguments,
-                environmentOverrides: environment.merging(
-                    ["HOME": home.path(percentEncoded: false)]
-                ) { _, home in home },
+                arguments: [bridge.path(percentEncoded: false), libexec.path(percentEncoded: false)] + arguments,
+                environmentOverrides: environment.merging(["HOME": home.path(percentEncoded: false)]) { _, home in home },
                 standardInput: stdin
             )
         )
         guard output.succeeded else { throw ScannerError.failed(output.stderr) }
-        return output.stdoutText
+        return output
+    }
+
+    /// NUL-separated records, each decoded as strict UTF-8. A record that is
+    /// not valid UTF-8 is dropped rather than decoded lossily: a lossy decode
+    /// turns a real filename into a path that does not exist, which could
+    /// then be reported as removed while the file stays on disk. Dropping it
+    /// fails toward leaving things alone.
+    private func records(_ arguments: String..., stdin: String? = nil) async throws -> [String] {
+        let output = try await invoke(arguments, stdin: stdin)
+        return output.stdout.split(separator: 0).compactMap { String(data: Data($0), encoding: .utf8) }
     }
 }

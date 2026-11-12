@@ -25,7 +25,7 @@ Last updated: 2026-11-12 · macOS 27.0.1 · Mole CLI 1.71.0 (tested series: 1.71
 | | |
 |---|---|
 | Build | ✅ `BUILD SUCCEEDED`, arm64, macOS 26.0 target |
-| Tests | ✅ 153 passing in 21 suites, plus 4 opt-in live clean tests — on Mole 1.71 |
+| Tests | ✅ 158 passing in 21 suites, plus 4 opt-in live clean tests — on Mole 1.71 |
 | Commits | 13 · pushed to `aishwaryasingh51/dig` (private) |
 | Sections shipped | **9 of 9** — every sidebar item works (Mole section added) |
 | App icon | ✅ shovel, verified rendering via Launch Services |
@@ -267,6 +267,8 @@ comment at the relevant code.
 | `mo clean` rescans when it runs rather than replaying the preview; dig rescans a preview older than 10 min before allowing a clean, and reports Mole's own counts from `history` afterwards | `CleanReviewModel` |
 | Mole's history timestamps are local time (`date '+%Y-%m-%d %H:%M:%S'`) | `CleanReviewModel.actualResult` |
 | Foundation's `Process` makes each child a process-group leader and `terminate()` signals the group, so cancelling reaches Mole's grandchildren 🔬 | `ProcessTreeTests` |
+| `mole_delete` ignores the whitelist; Mole's purge filters whitelisted candidates itself before deleting 🔬 | `mole-bridge.sh` purge-scan/remove |
+| `URL.resolvingSymlinksInPath` strips `/private` instead of adding it; use `realpath` for Mole's physical paths | tests |
 | `safe_remove` ends in `rm -rf` and ignores `MOLE_DELETE_MODE`; only `mole_delete` trashes, and it refuses to fall back to permanent 🔬 | `mole-bridge.sh` remove |
 | `mo clean` deletes permanently — `history` shows `trashed: 0` | Clean confirmation |
 | Creating `~/.config/mole/whitelist` switches off Mole's defaults (replacement semantics); a file holding only dig's block exposed `ms-playwright*`/`Cypress*` caches 🔬 | `WhitelistManager` baseline |
@@ -301,6 +303,16 @@ Plan: `~/.claude/plans/i-need-a-comprehensive-cryptic-metcalfe.md`.
 - ✅ Step 18 accessibility pass
 - ✅ Phase 3 parity: re-audited against 1.71; every row ✅ or justified n/a except system-cache clean (needs M9)
 - ⏳ Phase 4: local install script written; throwaway-account run still needs the owner
+
+### Independent review (2026-11-12)
+
+A reviewer pass over the branch found 10 issues; all fixed with tests:
+whitelist wiped when unreadable or not UTF-8; symlinked whitelist replaced;
+Purge ignoring Mole's whitelist; failed scans or filters reading as empty or
+unfiltered; "trashed" reported for paths already gone; lossy path decoding;
+stale-preview guard bypassable from an open dialog; concurrent Clean dry runs
+via ⌘R; Remove enabled with only hidden rows ticked; a fresh handoff script
+deleted by the next.
 
 ## Next up
 

@@ -220,6 +220,14 @@ Where dig removes anything itself (Purge, Installers), the bridge calls Mole's
 dir (via Mole's `MOLE_TEST_TRASH_DIR`), not merely that it is gone; "gone" is
 what `rm -rf` also satisfies. Partial failures are reported per item.
 
+**`mole_delete` does not consult the whitelist** — only `safe_remove` does. So
+the bridge loads it (`load_mole_whitelist`) for purge scans and removals, drops
+candidates with Mole's own `is_path_whitelisted` (plus Mole's SwiftPM scratch
+rule), and refuses protected paths at removal. A path already gone is reported
+`gone`, not `ok`: `mole_delete` returns 0 for it. A failed scan or filter
+**fails the scan** — never "nothing found", never the unfiltered list.
+Records from the bridge are decoded as strict UTF-8; an invalid one is dropped.
+
 `mo clean` itself deletes **permanently** — cache paths never go through
 `mole_delete`. dig cannot change that and must say so before a clean.
 

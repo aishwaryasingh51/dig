@@ -49,7 +49,7 @@ source "$LIBEXEC/lib/core/common.sh" >/dev/null 2>&1
 # top level, not inside a function: its `declare -a` arrays would otherwise be
 # local to that function and vanish.
 case "$COMMAND" in
-    targets|purge-scan|purge-folders-load|purge-folders-save)
+    targets|purge-scan|purge-folders-load|purge-folders-save|remove)
         source "$LIBEXEC/lib/clean/project.sh" >/dev/null 2>&1 ;;
     scan-paths)
         [ "${3:-}" = purge ] && source "$LIBEXEC/lib/clean/project.sh" >/dev/null 2>&1 ;;
@@ -82,6 +82,21 @@ contract_home() {
     fi
 }
 
+# Mole's purge drops candidates its whitelist protects (project.sh, the
+# candidate-binding loop): the path itself, and for a SwiftPM build output the
+# scratch directory above it. Same functions, same rule — dig adds none.
+# Requires load_mole_whitelist to have run.
+purge_whitelisted() {
+    local item="$1"
+    is_path_whitelisted "$item" && return 0
+    if declare -F is_swiftpm_build_output_artifact >/dev/null 2>&1 && is_swiftpm_build_output_artifact "$item"; then
+        local scratch="${item%/*}"
+        is_path_whitelisted "$scratch" && return 0
+        [[ "${scratch##*/}" == "index-build" ]] && is_path_whitelisted "${scratch%/*}" && return 0
+    fi
+    return 1
+}
+
 emit_with_sizes() {
     # Reads NUL-separated paths on stdin, emits "<size-kb>\t<path>\0" using
     # Mole's own sizer so the numbers match what the CLI would report.
@@ -109,26 +124,41 @@ targets)
     ;;
 
 purge-scan)
+    # As purge.sh does before anything else: the user's protections, or stop.
+    load_mole_whitelist "$HOME" >/dev/null 2>&1 || { echo "Mole could not read your whitelist" >&2; exit 5; }
+    ensure_user_dir "${XDG_CACHE_HOME:-$HOME/.cache}/mole" >/dev/null 2>&1 || true
     load_purge_config >/dev/null 2>&1
     raw=$(mktemp "${TMPDIR:-/tmp}/dig-purge.XXXXXX")
     combined=$(mktemp "${TMPDIR:-/tmp}/dig-purge-all.XXXXXX")
     DIG_TEMP_FILES+=("$raw" "$raw.raw" "$combined")
 
+    # A failed scan of any folder fails the whole scan. Reporting it as
+    # "nothing found" would tell the user their projects are clean.
+    errors="$raw.err"
+    DIG_TEMP_FILES+=("$errors")
     for search_path in "${PURGE_SEARCH_PATHS[@]}"; do
         [ -d "$search_path" ] || continue
         : > "$raw"
-        scan_purge_targets "$search_path" "$raw" >/dev/null 2>&1
-        [ -s "$raw" ] && cat "$raw" >> "$combined"
+        if ! scan_purge_targets "$search_path" "$raw" >/dev/null 2>"$errors"; then
+            echo "Mole could not scan $search_path: $(tail -n 1 "$errors" 2>/dev/null)" >&2
+            exit 6
+        fi
+        if [ -s "$raw" ]; then cat "$raw" >> "$combined"; fi
     done
 
     # Mole's own post-filters: drop artifacts nested inside other artifacts, and
     # anything its protection rules exclude (the `bin`/`vendor` guards).
+    # If one of Mole's filters fails (timeout, cancel), fail the scan. Falling
+    # back to the unfiltered list would show the very artifacts the filter
+    # exists to protect.
     result=$(cat "$combined" 2>/dev/null)
     if declare -F filter_nested_artifacts >/dev/null 2>&1; then
-        result=$(printf '%s\n' "$result" | filter_nested_artifacts 2>/dev/null || printf '%s\n' "$result")
+        result=$(printf '%s\n' "$result" | filter_nested_artifacts 2>/dev/null) \
+            || { echo "Mole's nested-artifact filter did not finish" >&2; exit 7; }
     fi
     if declare -F filter_protected_artifacts >/dev/null 2>&1; then
-        result=$(printf '%s\n' "$result" | filter_protected_artifacts 2>/dev/null || printf '%s\n' "$result")
+        result=$(printf '%s\n' "$result" | filter_protected_artifacts 2>/dev/null) \
+            || { echo "Mole's protected-artifact filter did not finish" >&2; exit 7; }
     fi
 
     # Mole's purge scan is newline-separated internally, so a path containing
@@ -143,6 +173,7 @@ purge-scan)
     printf '%s\n' "$result" | while IFS= read -r path; do
         [[ "$path" == /* ]] || continue
         is_purge_target "${path##*/}" || continue
+        purge_whitelisted "$path" && continue
         printf '%s\0' "$path"
     done | sort -zu | emit_with_sizes
     ;;
@@ -305,13 +336,23 @@ remove)
     # in `rm -rf` and ignores MOLE_DELETE_MODE, so it deleted permanently while
     # dig's UI said "Move to Trash". Exit status per path is reported back so
     # the UI can show partial failures.
+    # mole_delete itself does not consult the whitelist (only safe_remove
+    # does), so refuse protected paths here, with Mole's own matcher. A path
+    # already gone is reported as such: mole_delete returns 0 for it, and
+    # "moved to the Trash" would be untrue. Records are NUL-terminated, since
+    # a path may contain a newline.
     export MOLE_CURRENT_COMMAND=purge
+    load_mole_whitelist "$HOME" >/dev/null 2>&1 || { echo "Mole could not read your whitelist" >&2; exit 5; }
     while IFS= read -r -d '' path; do
         [ -n "$path" ] || continue
-        if mole_delete "$path" false 2>/dev/null; then
-            printf 'ok\t%s\n' "$path"
+        if [ ! -e "$path" ] && [ ! -L "$path" ]; then
+            printf 'gone\t%s\0' "$path"
+        elif purge_whitelisted "$path"; then
+            printf 'protected\t%s\0' "$path"
+        elif mole_delete "$path" false 2>/dev/null && [ ! -e "$path" ] && [ ! -L "$path" ]; then
+            printf 'ok\t%s\0' "$path"
         else
-            printf 'fail\t%s\n' "$path"
+            printf 'fail\t%s\0' "$path"
         fi
     done
     ;;

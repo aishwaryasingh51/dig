@@ -279,5 +279,68 @@ struct MoleScannerTests {
             atPath: home.appending(path: ".config/mole/purge_paths").path(percentEncoded: false)
         ))
     }
+
+    // MARK: - Mole's whitelist applies to Purge
+
+    /// A real project under a sandbox HOME, with Mole's purge_paths pointing at
+    /// it, and node_modules protected in Mole's whitelist.
+    private func whitelistedProject() throws -> (home: URL, artifact: URL, other: URL) {
+        // Physical path: Mole canonicalises (/var -> /private/var), and the
+        // whitelist entry must be spelled as Mole will see the candidate.
+        // (`resolvingSymlinksInPath` strips /private rather than adding it.)
+        let tmp = FileManager.default.temporaryDirectory.path(percentEncoded: false)
+        let physical = realpath(tmp, nil).map { defer { free($0) }; return String(cString: $0) } ?? tmp
+        let home = URL(filePath: physical).appending(path: "dig-pw-\(UUID().uuidString)")
+        let app = home.appending(path: "proj/app")
+        let artifact = app.appending(path: "node_modules")
+        let other = home.appending(path: "proj/web/node_modules")
+        for dir in [artifact, other, app.appending(path: ".git"), home.appending(path: "proj/web/.git"),
+                    home.appending(path: ".config/mole")] {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        for project in [app, home.appending(path: "proj/web")] {
+            try "{}".write(to: project.appending(path: "package.json"), atomically: true, encoding: .utf8)
+        }
+        for dir in [artifact, other] {
+            try Data(repeating: 1, count: 65_536).write(to: dir.appending(path: "blob"))
+        }
+        try "~/proj\n".write(to: home.appending(path: ".config/mole/purge_paths"), atomically: true, encoding: .utf8)
+        try "\(artifact.path(percentEncoded: false))\n"
+            .write(to: home.appending(path: ".config/mole/whitelist"), atomically: true, encoding: .utf8)
+        return (home, artifact, other)
+    }
+
+    @Test("an artifact protected in Mole's whitelist is neither listed nor removable")
+    func purgeHonoursWhitelist() async throws {
+        let source = try #require(MoleLocator().locate())
+        let (home, artifact, other) = try whitelistedProject()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let scanner = MoleScanner(
+            executable: source.executable, home: home,
+            environment: ["MOLE_TEST_MODE": "1", "MOLE_TEST_TRASH_DIR": home.appending(path: "Trash").path(percentEncoded: false)]
+        )
+
+        let found = try await scanner.scan(.artifacts).map(\.path)
+        #expect(found.contains(other.path(percentEncoded: false)), "precondition: the unprotected one is found")
+        #expect(!found.contains(artifact.path(percentEncoded: false)), "Mole's purge leaves whitelisted artifacts out")
+
+        let forced = ScanCandidate(path: artifact.path(percentEncoded: false), name: "node_modules",
+                                   container: "app", kind: "build artifact", bytes: 65_536, modified: Date())
+        let outcome = try await scanner.remove([forced])
+        #expect(outcome.removed.isEmpty)
+        #expect(FileManager.default.fileExists(atPath: artifact.path(percentEncoded: false)))
+    }
+
+    @Test("a path that is already gone is not reported as moved to the Trash")
+    func goneIsNotRemoved() async throws {
+        let source = try #require(MoleLocator().locate())
+        let ghost = ScanCandidate(path: "/tmp/dig-does-not-exist-\(UUID().uuidString)/node_modules", name: "node_modules",
+                                  container: "x", kind: "build artifact", bytes: 1, modified: Date())
+        let home = try purgeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let outcome = try await MoleScanner(executable: source.executable, home: home).remove([ghost])
+        #expect(outcome.removed.isEmpty)
+        #expect(outcome.failed.count == 1)
+    }
 }
 

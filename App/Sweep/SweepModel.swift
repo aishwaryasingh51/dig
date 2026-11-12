@@ -60,7 +60,10 @@ final class SweepModel {
     private(set) var found: [ScanCandidate] = []
     /// `mo purge --include-empty`: Mole leaves zero-size artifacts out unless
     /// asked, and so does dig.
-    var includeEmpty = false
+    var includeEmpty = false {
+        // Hidden rows leave the selection, so nothing unseen stays ticked.
+        didSet { if !includeEmpty { selected.formIntersection(candidates.map(\.path)) } }
+    }
 
     var candidates: [ScanCandidate] {
         guard kind == .artifacts, !includeEmpty else { return found }
@@ -88,7 +91,9 @@ final class SweepModel {
     }
     var selectedBytes: Int { selectedCandidates.reduce(0) { $0 + $1.bytes } }
     var totalBytes: Int { candidates.reduce(0) { $0 + $1.bytes } }
-    var canRemove: Bool { phase == .ready && !selected.isEmpty && gate.isAvailable(to: section) }
+    /// Uses what is *shown* as selected: a ticked row hidden by the
+    /// include-empty toggle is not part of the batch.
+    var canRemove: Bool { phase == .ready && !selectedCandidates.isEmpty && gate.isAvailable(to: section) }
 
     func isSelected(_ candidate: ScanCandidate) -> Bool { selected.contains(candidate.path) }
 
@@ -159,8 +164,8 @@ final class SweepModel {
         phase = .removing
 
         do {
-            // Trash mode: Mole's safe_remove validates the path, honours the
-            // whitelist and logs the removal to its own history.
+            // Trash mode: Mole's mole_delete validates and logs the removal, and
+            // the bridge refuses whatever Mole's whitelist protects.
             let outcome = try await scanner.remove(batch, mode: .trash)
             found.removeAll { candidate in
                 outcome.removed.contains { $0.path == candidate.path }

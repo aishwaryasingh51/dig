@@ -68,9 +68,16 @@ public enum TerminalHandoff {
         let directory = URL.applicationSupportDirectory
             .appending(path: "dig/handoff", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        // Old scripts are useless once run; keep the directory from growing.
-        for old in (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [] {
-            try? FileManager.default.removeItem(at: old)
+        // Keep the directory from growing, but only remove scripts old enough
+        // that Terminal has long since read them: deleting a fresh one would
+        // break a handoff made a moment earlier.
+        let cutoff = Date().addingTimeInterval(-600)
+        let entries = (try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: [.contentModificationDateKey]
+        )) ?? []
+        for old in entries {
+            let modified = (try? old.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            if let modified, modified < cutoff { try? FileManager.default.removeItem(at: old) }
         }
         let url = directory.appending(path: "\(UUID().uuidString).command")
         try Data(script(executable: executable, arguments: arguments, title: title).utf8)

@@ -57,7 +57,11 @@ final class AppModels {
     /// What ⌘R does in the visible section; nil where it means nothing.
     var canRescan: Bool {
         switch selection {
-        case .clean: if case .cleaning = clean.phase { false } else { true }
+        case .clean:
+            switch clean.phase {
+            case .cleaning, .scanning: false
+            default: true
+            }
         case .purge: purge.phase != .removing && purge.phase != .scanning
         case .installers: installers.phase != .removing && installers.phase != .scanning
         case .apps, .analyze, .history: true
