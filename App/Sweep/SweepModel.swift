@@ -101,9 +101,12 @@ final class SweepModel {
         }
     }
 
-    func removeSelected() async {
-        guard canRemove, gate.claim(section) else { return }
-        defer { gate.release(section) }
+    func removeSelected() {
+        guard canRemove else { return }
+        gate.start(section) { [self] in await performRemoval() }
+    }
+
+    private func performRemoval() async {
         let batch = selectedCandidates
         phase = .removing
 

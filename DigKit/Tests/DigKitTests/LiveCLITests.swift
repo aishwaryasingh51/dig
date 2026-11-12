@@ -138,25 +138,9 @@ struct LiveCLITests {
         #expect(!log.logs.operations.isEmpty)
     }
 
-    @Test("a cancelled run does not leak a process")
-    func cancellationKillsProcess() async throws {
-        let source = try #require(MoleLocator().locate())
-        let task = Task {
-            try await MoleProcess.run(
-                MoleInvocation(
-                    executable: source.executable,
-                    arguments: ["status", "--watch", "--interval", "1s"]
-                )
-            )
-        }
-        try await Task.sleep(for: .milliseconds(400))
-        task.cancel()
-
-        // The run resolves rather than hanging forever.
-        _ = try? await task.value
-        try await Task.sleep(for: .milliseconds(400))
-        #expect(Bool(true))
-    }
+    // "a cancelled run does not leak a process" lived here and asserted
+    // `#expect(Bool(true))`, so it could not fail. ProcessTreeTests replaces it
+    // with a grandchild that must actually die.
 
     /// `kill(pid, 0)` probes for existence without signalling. ESRCH means gone.
     ///

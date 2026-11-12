@@ -44,16 +44,13 @@ enum DigSection: String, CaseIterable, Identifiable {
 }
 
 struct RootView: View {
-    let client: MoleClient
+    /// Created once, by `RuntimeState`. Section views come and go with the
+    /// selection; their models must not, or state and running work die on
+    /// every navigation.
+    let models: AppModels
     @State private var selection: DigSection = .burrow
-    /// Created once. Section views come and go with the selection; their
-    /// models must not, or state and running work die on every navigation.
-    @State private var models: AppModels
 
-    init(client: MoleClient) {
-        self.client = client
-        _models = State(initialValue: AppModels(client: client))
-    }
+    private var client: MoleClient { models.client }
 
     var body: some View {
         NavigationSplitView {

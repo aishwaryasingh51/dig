@@ -27,6 +27,8 @@ final class CleanReviewModel {
         case reviewing
         case cleaning
         case finished(reclaimed: String, items: Int)
+        /// The user stopped the run. Mole may have removed some items first.
+        case stopped
         case failed(String)
     }
 
@@ -113,9 +115,19 @@ final class CleanReviewModel {
         }
     }
 
-    func clean() async {
-        guard case .reviewing = phase, gate.claim(.clean) else { return }
-        defer { gate.release(.clean) }
+    /// Starts the clean under the operation gate, so it can be stopped from
+    /// here or by quitting, and nothing else destructive runs alongside it.
+    func clean() {
+        guard case .reviewing = phase else { return }
+        gate.start(.clean) { [self] in await performClean() }
+    }
+
+    func stop() async {
+        guard gate.active == .clean else { return }
+        await gate.cancelActive()
+    }
+
+    private func performClean() async {
         let reclaiming = ByteString.format(selectedBytes)
         let count = selectedCount
         phase = .cleaning
@@ -131,9 +143,11 @@ final class CleanReviewModel {
             try await whitelist.withProtectedPaths(Array(protectedPaths), baseline: baseline) {
                 try await MoleProcess.runChecked(cleanInvocation())
             }
-            phase = .finished(reclaimed: reclaiming, items: count)
+            phase = Task.isCancelled ? .stopped : .finished(reclaimed: reclaiming, items: count)
         } catch {
-            phase = .failed(String(describing: error))
+            // Cancellation terminates `mo clean`, which then exits non-zero;
+            // that is a stop the user asked for, not a failure.
+            phase = Task.isCancelled ? .stopped : .failed(String(describing: error))
         }
     }
 

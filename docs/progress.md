@@ -252,6 +252,7 @@ comment at the relevant code.
 | `get_dir_size_kb` returns 0 for regular files — installers need `du` | `mole-bridge.sh` |
 | Whitelist patterns are stored as `~/…`; the picker's literal `$HOME` matches nothing, and `clean.sh` expands `~`, `$HOME` and `${HOME}` on read | `MoleWhitelist` |
 | `uninstall --whitelist` does not exist — Mole errors and points at clean/optimize | parity matrix |
+| Foundation's `Process` makes each child a process-group leader and `terminate()` signals the group, so cancelling reaches Mole's grandchildren 🔬 | `ProcessTreeTests` |
 | `safe_remove` ends in `rm -rf` and ignores `MOLE_DELETE_MODE`; only `mole_delete` trashes, and it refuses to fall back to permanent 🔬 | `mole-bridge.sh` remove |
 | `mo clean` deletes permanently — `history` shows `trashed: 0` | Clean confirmation |
 | Creating `~/.config/mole/whitelist` switches off Mole's defaults (replacement semantics); a file holding only dig's block exposed `ms-playwright*`/`Cypress*` caches 🔬 | `WhitelistManager` baseline |

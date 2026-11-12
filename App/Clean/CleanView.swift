@@ -26,7 +26,11 @@ struct CleanView: View {
                 reviewList
                 footer
             case .cleaning:
-                BusyView(title: "Digging…", detail: "Removing the items you kept ticked.")
+                BusyView(title: "Digging…", detail: "Removing the items you kept ticked.") {
+                    Task { await model.stop() }
+                }
+            case .stopped:
+                StoppedView { model.reset() }
             case .finished(let reclaimed, let items):
                 FinishedView(reclaimed: reclaimed, items: items) { model.reset() }
             case .failed(let message):
@@ -53,7 +57,7 @@ struct CleanView: View {
             titleVisibility: .visible
         ) {
             Button("Delete permanently", role: .destructive) {
-                Task { await model.clean() }
+                model.clean()
             }
             Button("Cancel", role: .cancel) { }
         } message: {
@@ -358,6 +362,7 @@ private struct IdleView: View {
 private struct BusyView: View {
     let title: String
     let detail: String
+    var stop: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 12) {
@@ -368,6 +373,32 @@ private struct BusyView: View {
             Text(detail)
                 .font(.callout)
                 .foregroundStyle(Color.digTextSecondary)
+            if let stop {
+                Button("Stop", action: stop)
+                    .buttonStyle(.glass)
+                    .padding(.top, 4)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct StoppedView: View {
+    let done: () -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "stop.circle")
+                .font(.system(size: 44))
+                .foregroundStyle(Color.digAmber)
+            Text("Clean stopped")
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(Color.digText)
+            Text("Mole may have removed some items before it stopped — History shows exactly which.\nYour whitelist is back to how it was.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Color.digTextSecondary)
+            Button("Done", action: done)
+                .buttonStyle(.glass)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

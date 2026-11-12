@@ -88,9 +88,12 @@ final class AppsModel {
     }
 
     /// Step two, only reachable from a preview the user has seen.
-    func confirmRemoval() async {
-        guard case .preview = removal, let app = selected, gate.claim(.apps) else { return }
-        defer { gate.release(.apps) }
+    func confirmRemoval() {
+        guard case .preview = removal, let app = selected else { return }
+        gate.start(.apps) { [self] in await performRemoval(of: app) }
+    }
+
+    private func performRemoval(of app: AppInventoryItem) async {
         removal = .removing
         do {
             _ = try await client.uninstall(app, dryRun: false)

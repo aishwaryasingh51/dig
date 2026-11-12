@@ -162,7 +162,7 @@ private struct RemovalSheet: View {
                         .buttonStyle(.glass)
                         .keyboardShortcut(.cancelAction)
                     Spacer()
-                    Button("Move to Trash") { Task { await model.confirmRemoval() } }
+                    Button("Move to Trash") { model.confirmRemoval() }
                         .buttonStyle(.glassProminent)
                         .tint(.digRust)
                 }

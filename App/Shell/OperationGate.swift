@@ -19,29 +19,49 @@ final class OperationGate {
 
     var isBusy: Bool { active != nil }
 
+    /// How to stop whatever holds the gate, and wait until it has.
+    @ObservationIgnored private var cancelHandler: (@MainActor () async -> Void)?
+
     /// True when `section` may start something — nothing else is running.
     func isAvailable(to section: DigSection) -> Bool { active == nil }
 
-    /// Claims the gate. Returns false, and changes nothing, if it is held.
-    /// Pair with ``release(_:)``; prefer ``perform(_:_:)`` where the work is a
-    /// single async call.
-    func claim(_ section: DigSection) -> Bool {
+    /// Claims the gate for work the caller drives itself (a stream, say).
+    /// Returns false, and changes nothing, if it is held. Pair with
+    /// ``release(_:)``. Prefer ``start(_:_:)`` for a single async job.
+    func claim(_ section: DigSection, onCancel: (@MainActor () async -> Void)? = nil) -> Bool {
         guard active == nil else { return false }
         active = section
+        cancelHandler = onCancel
         return true
     }
 
     func release(_ section: DigSection) {
-        if active == section { active = nil }
+        guard active == section else { return }
+        active = nil
+        cancelHandler = nil
     }
 
-    /// Runs `body` holding the gate. Returns false without running it if
-    /// another operation holds the gate.
+    /// Runs `work` in a task that holds the gate until it ends, and that
+    /// ``cancelActive()`` can cancel. Returns false without starting if the gate
+    /// is held.
     @discardableResult
-    func perform(_ section: DigSection, _ body: () async -> Void) async -> Bool {
-        guard claim(section) else { return false }
-        defer { release(section) }
-        await body()
+    func start(_ section: DigSection, _ work: @escaping @MainActor () async -> Void) -> Bool {
+        guard active == nil else { return false }
+        active = section
+        let task = Task { @MainActor in
+            await work()
+            self.release(section)
+        }
+        cancelHandler = {
+            task.cancel()
+            await task.value
+        }
         return true
+    }
+
+    /// Cancels the running operation and returns once it has wound down —
+    /// for a clean, that includes putting the user's whitelist back.
+    func cancelActive() async {
+        await cancelHandler?()
     }
 }

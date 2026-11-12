@@ -238,6 +238,13 @@ Models are created once in `AppModels`; views receive them. Anything that
 changes the disk or the user's configuration claims the shared `OperationGate`
 first, and a section's destructive button is disabled while another holds it.
 
+### 9. Quitting must not orphan an operation
+
+Mole's processes outlive dig. Work that holds the `OperationGate` is started
+with `gate.start(_:_:)` (or `claim(_:onCancel:)` for streams) so it can be
+cancelled; `AppDelegate.applicationShouldTerminate` asks, cancels, and waits —
+for a clean, until the whitelist is restored — before replying.
+
 ## CLI quirks worth knowing
 
 - **`analyze` needs its flag before the path.** `mo analyze --json ~/Documents`

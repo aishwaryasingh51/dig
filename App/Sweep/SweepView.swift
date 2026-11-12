@@ -40,7 +40,7 @@ struct SweepView: View {
             titleVisibility: .visible
         ) {
             Button("Move to Trash", role: .destructive) {
-                Task { await model.removeSelected() }
+                model.removeSelected()
             }
             Button("Cancel", role: .cancel) { }
         } message: {

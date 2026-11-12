@@ -4,18 +4,22 @@ import DigKit
 @main
 struct DigApp: App {
     @State private var runtime = RuntimeState()
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
     var body: some Scene {
         WindowGroup {
             Group {
-                if let client = runtime.client {
-                    RootView(client: client)
+                if let models = runtime.models {
+                    RootView(models: models)
                 } else {
                     MissingCLIView(runtime: runtime)
                 }
             }
             .frame(minWidth: 900, minHeight: 620)
-            .task { runtime.resolve() }
+            .task {
+                delegate.runtime = runtime
+                runtime.resolve()
+            }
         }
         .windowStyle(.hiddenTitleBar)
         .windowToolbarStyle(.unified)
@@ -41,6 +45,8 @@ struct DigApp: App {
 @MainActor
 final class RuntimeState {
     private(set) var client: MoleClient?
+    /// Every section's model, created once the CLI is found.
+    private(set) var models: AppModels?
     private(set) var source: MoleLocator.Source?
     /// Set when a previous run died mid-clean and dig put the whitelist back.
     private(set) var recoveryNotice: String?
@@ -59,6 +65,7 @@ final class RuntimeState {
         source = located
         let client = MoleClient(executable: located.executable)
         self.client = client
+        self.models = AppModels(client: client)
         menuBar.start(client: client)
     }
 
@@ -116,5 +123,37 @@ private struct MissingCLIView: View {
         .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.digBackground)
+    }
+}
+
+/// Stops a quit from orphaning a running operation.
+///
+/// `mo clean` and friends are child processes; they outlive dig if it simply
+/// exits, and a clean left running would keep deleting with nobody to restore
+/// the whitelist afterwards until the next launch. So a quit while the
+/// operation gate is held asks first, then cancels the operation and waits for
+/// it to wind down — whitelist restore included — before letting the app go.
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    var runtime: RuntimeState?
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let gate = runtime?.models?.gate, let section = gate.active else { return .terminateNow }
+
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "\(section.title) is still running"
+        alert.informativeText = section == .clean
+            ? "Quitting stops the clean partway through. Mole may already have removed some items; dig will put your whitelist back before it quits."
+            : "Quitting stops it partway through. Anything already done stays done."
+        alert.addButton(withTitle: "Keep Running")
+        alert.addButton(withTitle: "Stop and Quit")
+        guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
+
+        Task { @MainActor in
+            await gate.cancelActive()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 }

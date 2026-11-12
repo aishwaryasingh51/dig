@@ -53,7 +53,7 @@ final class OptimizeModel {
 
     func run(dryRun: Bool) {
         guard canRun(dryRun: dryRun) else { return }
-        if !dryRun, !gate.claim(.optimize) { return }
+        if !dryRun, !gate.claim(.optimize, onCancel: { [weak self] in self?.stop() }) { return }
         stop()
         lines = []
         phase = .running(dryRun: dryRun)
