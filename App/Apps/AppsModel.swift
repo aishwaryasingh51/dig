@@ -77,11 +77,14 @@ final class AppsModel {
 
     /// Opt-in: Mole deletes instead of moving to the Trash (`--permanent`).
     var permanentDelete = false
+    /// Opt-in: `--with-data`, preselecting the app's personal data.
+    var includePersonalData = false
 
     /// Step one: always a dry run. Nothing is removed here.
     func preview(_ app: AppInventoryItem) async {
         selected = app
         permanentDelete = false
+        includePersonalData = false
         removal = .previewing
         do {
             let output = try await client.uninstallPreview(app)
@@ -91,12 +94,18 @@ final class AppsModel {
         }
     }
 
+    /// The dry-run text being reviewed, or "".
+    var preview: String {
+        if case .preview(let text) = removal { return text }
+        return ""
+    }
+
     /// The command Terminal will run, shown to the user before it opens.
     var handoffLine: String? {
         guard let app = selected else { return nil }
         return TerminalHandoff.displayLine(
             executable: client.executable,
-            arguments: MoleClient.uninstallArguments(app, permanent: permanentDelete)
+            arguments: MoleClient.uninstallArguments(app, permanent: permanentDelete, withData: includePersonalData)
         )
     }
 
@@ -109,7 +118,7 @@ final class AppsModel {
             do {
                 try await TerminalHandoff.open(
                     executable: client.executable,
-                    arguments: MoleClient.uninstallArguments(app, permanent: permanentDelete),
+                    arguments: MoleClient.uninstallArguments(app, permanent: permanentDelete, withData: includePersonalData),
                     title: "Uninstall \(app.name)"
                 )
                 removal = .handedOff(app.name)

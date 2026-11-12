@@ -19,7 +19,10 @@ struct CleanView: View {
         VStack(spacing: 0) {
             switch model.phase {
             case .idle:
-                IdleView { Task { await model.scan() } }
+                IdleView(
+                    scan: { Task { await model.scan(externalVolume: nil) } },
+                    scanExternal: { volume in Task { await model.scan(externalVolume: volume) } }
+                )
             case .scanning:
                 BusyView(title: "Looking through the soil…", detail: "Nothing is being removed yet.")
             case .reviewing:
@@ -97,6 +100,15 @@ struct CleanView: View {
     private var reviewList: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
+                if let volume = model.externalVolume {
+                    Label("External drive \(volume.lastPathComponent): only Finder and macOS metadata files are listed.",
+                          systemImage: "externaldrive")
+                        .font(.callout)
+                        .foregroundStyle(Color.digText)
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .digCard(cornerRadius: 12)
+                }
                 if let notice = model.notice {
                     Label(notice, systemImage: "arrow.clockwise")
                         .font(.callout)
@@ -409,6 +421,18 @@ private struct ExplanationPopover: View {
 
 private struct IdleView: View {
     let scan: () -> Void
+    let scanExternal: (URL) -> Void
+
+    /// Mounted external drives. Mole itself decides which it will accept
+    /// (local, non-network, one level under /Volumes) and says why it refuses.
+    private var externalVolumes: [URL] {
+        let keys: [URLResourceKey] = [.volumeIsInternalKey, .volumeIsLocalKey]
+        return (FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: [.skipHiddenVolumes]) ?? [])
+            .filter { url in
+                let values = try? url.resourceValues(forKeys: Set(keys))
+                return values?.volumeIsInternal == false && url.path(percentEncoded: false).hasPrefix("/Volumes/")
+            }
+    }
 
     var body: some View {
         VStack(spacing: 14) {
@@ -424,6 +448,16 @@ private struct IdleView: View {
             Button("Scan", action: scan)
                 .buttonStyle(.glassProminent)
                 .tint(.digClay)
+            if !externalVolumes.isEmpty {
+                Menu("Clean an external drive") {
+                    ForEach(externalVolumes, id: \.self) { volume in
+                        Button(volume.lastPathComponent) { scanExternal(volume) }
+                    }
+                }
+                .menuStyle(.button)
+                .fixedSize()
+                .help("mo clean --external: removes only Finder and macOS metadata (.DS_Store, ._ files, .TemporaryItems) from the drive")
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

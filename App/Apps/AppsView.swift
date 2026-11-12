@@ -158,6 +158,14 @@ private struct RemovalSheet: View {
                 }
                 .toggleStyle(.checkbox)
 
+                if model.preview.contains("Personal data kept") {
+                    Toggle(isOn: Binding(get: { model.includePersonalData }, set: { model.includePersonalData = $0 })) {
+                        Text("Also remove the personal data listed as kept")
+                    }
+                    .toggleStyle(.checkbox)
+                    .help("mo uninstall --with-data. You can still keep any of it at Mole’s prompt in Terminal.")
+                }
+
                 Text(model.permanentDelete
                      ? "Mole will delete these outright. They cannot be put back."
                      : "Mole moves the app and these files to the Trash, so you can put them back until you empty it. Personal data listed as kept stays where it is.")

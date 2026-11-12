@@ -157,8 +157,16 @@ struct LiveCLITests {
         app.name = "Local Send"; app.uninstallName = "localsend"
         #expect(MoleClient.uninstallArguments(app) == ["uninstall", "localsend"])
         #expect(MoleClient.uninstallArguments(app, permanent: true) == ["uninstall", "localsend", "--permanent"])
+        #expect(MoleClient.uninstallArguments(app, withData: true) == ["uninstall", "localsend", "--with-data"])
         app.uninstallName = ""
         #expect(MoleClient.uninstallArguments(app) == ["uninstall", "Local Send"])
+    }
+
+    @Test("an external clean names the volume without a trailing slash")
+    func externalCleanArguments() {
+        #expect(MoleClient.cleanArguments() == ["clean"])
+        #expect(MoleClient.cleanArguments(externalVolume: URL(filePath: "/Volumes/Drive", directoryHint: .isDirectory))
+                == ["clean", "--external", "/Volumes/Drive"])
     }
 
     // "a cancelled run does not leak a process" lived here and asserted

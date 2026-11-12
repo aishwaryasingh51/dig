@@ -34,6 +34,9 @@ final class CleanReviewModel {
 
     private(set) var phase: Phase = .idle
     private(set) var list: CleanList?
+    /// `mo clean --external`: an external drive's OS metadata instead of this
+    /// Mac. Nil for a normal clean.
+    private(set) var externalVolume: URL?
     /// When the preview on screen was taken.
     private(set) var scannedAt: Date?
     /// `mo clean`'s own output, streamed while it runs.
@@ -169,13 +172,19 @@ final class CleanReviewModel {
 
     // MARK: - Actions
 
+    /// Starts a review of an external drive (nil returns to this Mac).
+    func scan(externalVolume: URL?) async {
+        self.externalVolume = externalVolume
+        await scan()
+    }
+
     func scan() async {
         phase = .scanning
         protectedPaths = []
         notice = nil
         showingKeptOnly = false
         do {
-            let preview = try await client.cleanPreview()
+            let preview = try await client.cleanPreview(externalVolume: externalVolume)
             list = preview
             scannedAt = Date()
             phase = .reviewing
@@ -239,6 +248,7 @@ final class CleanReviewModel {
     }
 
     func reset() {
+        externalVolume = nil
         phase = .idle
         list = nil
         protectedPaths = []
@@ -278,7 +288,7 @@ final class CleanReviewModel {
     private func cleanInvocation() -> MoleInvocation {
         MoleInvocation(
             executable: client.executable,
-            arguments: ["clean"],
+            arguments: MoleClient.cleanArguments(externalVolume: externalVolume),
             environmentOverrides: ["HOME": client.home.path(percentEncoded: false)]
         )
     }

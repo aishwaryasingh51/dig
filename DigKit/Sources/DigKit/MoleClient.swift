@@ -85,11 +85,21 @@ public struct MoleClient: Sendable {
     ///
     /// The dry run's stdout is a human summary; the machine-readable detail goes
     /// to `$HOME/.config/mole/clean-list.txt`, which is why `home` is injectable.
-    public func cleanPreview() async throws -> CleanList {
-        try await MoleProcess.runChecked(invocation(["clean", "--dry-run"]))
+    public func cleanPreview(externalVolume: URL? = nil) async throws -> CleanList {
+        try await MoleProcess.runChecked(invocation(Self.cleanArguments(externalVolume: externalVolume) + ["--dry-run"]))
         let listURL = home.appending(path: ".config/mole/clean-list.txt")
         let text = (try? String(contentsOf: listURL, encoding: .utf8)) ?? ""
         return CleanListParser.parse(text)
+    }
+
+    /// `mo clean`, or `mo clean --external <volume>` — which removes only OS
+    /// metadata (`.DS_Store`, `._*`, `.TemporaryItems`) from a mounted external
+    /// drive, needs no privileges, and writes the same preview ledger.
+    public static func cleanArguments(externalVolume: URL? = nil) -> [String] {
+        guard let externalVolume else { return ["clean"] }
+        var path = externalVolume.path(percentEncoded: false)
+        if path.count > 1, path.hasSuffix("/") { path.removeLast() }
+        return ["clean", "--external", path]
     }
 
     // MARK: - Uninstall
@@ -117,9 +127,14 @@ public struct MoleClient: Sendable {
     /// so that nobody's script confirms a removal nobody reviewed. Piping
     /// `"y\n"`, which worked on 1.48, now removes nothing. The user confirms in
     /// Terminal, against the same list dig previewed.
-    public static func uninstallArguments(_ item: AppInventoryItem, permanent: Bool = false) -> [String] {
+    /// - Parameter withData: `--with-data` preselects the app's personal data
+    ///   (Mole keeps it by default); the user can still keep any of it at the
+    ///   Terminal prompt.
+    public static func uninstallArguments(
+        _ item: AppInventoryItem, permanent: Bool = false, withData: Bool = false
+    ) -> [String] {
         let name = item.uninstallName.isEmpty ? item.name : item.uninstallName
-        return ["uninstall", name] + (permanent ? ["--permanent"] : [])
+        return ["uninstall", name] + (permanent ? ["--permanent"] : []) + (withData ? ["--with-data"] : [])
     }
 }
 
