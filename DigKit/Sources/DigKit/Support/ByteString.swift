@@ -27,6 +27,9 @@ public enum ByteString {
 
     /// Formats bytes the way macOS does, for values dig computes itself.
     public static func format(_ bytes: Int) -> String {
-        ByteCountFormatStyle(style: .file).format(Int64(bytes))
+        // The system style spells zero as a word ("Zero KB"), which reads
+        // oddly beside numbers in a total.
+        guard bytes != 0 else { return "0 kB" }
+        return ByteCountFormatStyle(style: .file).format(Int64(bytes))
     }
 }

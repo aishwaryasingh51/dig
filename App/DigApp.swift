@@ -24,6 +24,11 @@ struct DigApp: App {
             .task {
                 delegate.runtime = runtime
                 runtime.resolve()
+                #if DEBUG
+                if let directory = SnapshotRunner.directory, let models = runtime.models {
+                    await SnapshotRunner.run(models: models, into: directory)
+                }
+                #endif
             }
         }
         .windowStyle(.hiddenTitleBar)

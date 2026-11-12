@@ -142,7 +142,13 @@ struct LiveCLITests {
     /// is the plan"), which dig used to report as a failure.
     @Test("uninstall preview succeeds and changes nothing")
     func uninstallPreview() async throws {
-        let client = try client
+        // Sandbox HOME: Mole logs every dry run to ~/Library/Logs/mole, and a
+        // test must not fill the user's History. Apps still come from
+        // /Applications.
+        let home = FileManager.default.temporaryDirectory.appending(path: "dig-un-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let client = MoleClient(executable: try #require(MoleLocator().locate()).executable, home: home)
         let apps = try await client.appInventory()
         let app = try #require(apps.first { !$0.isHomebrew } ?? apps.first)
 

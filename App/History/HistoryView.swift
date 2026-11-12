@@ -18,6 +18,12 @@ final class HistoryModel {
     private let client: MoleClient
     /// `mo history --limit N`, 1–200. Nil leaves Mole's default.
     var limit: Int? = nil
+    /// Dry runs are logged as sessions too; dig makes one for every preview.
+    var showingPreviews = false
+
+    func visibleSessions(_ log: HistoryLog) -> [HistoryLog.Session] {
+        showingPreviews ? log.sessions : log.sessions.filter { !$0.isPreview }
+    }
     static let limits = [20, 50, 100, 200]
 
     init(client: MoleClient) {
@@ -99,30 +105,48 @@ struct HistoryView: View {
     }
 
     private func summary(_ log: HistoryLog) -> some View {
-        DigGlassGroup(spacing: 16) {
-            HStack(spacing: 16) {
-                Stat(title: "Sessions", value: "\(log.sessions.count)", tint: .digClay)
-                Stat(title: "Items removed", value: "\(log.deletions.count)", tint: .digCopper)
-                Stat(
-                    title: "Recoverable",
-                    value: "\(model.recoverableCount)",
-                    detail: "still in the Trash",
-                    tint: .digMoss
-                )
+        VStack(alignment: .leading, spacing: 8) {
+            DigGlassGroup(spacing: 16) {
+                HStack(spacing: 16) {
+                    Stat(title: "Sessions", value: "\(model.visibleSessions(log).count)", tint: .digClay)
+                    Stat(title: "Items removed", value: "\(log.deletions.count)", tint: .digCopper)
+                    Stat(
+                        title: "Recoverable",
+                        value: "\(model.recoverableCount)",
+                        detail: "sent to the Trash",
+                        tint: .digMoss
+                    )
+                }
             }
+            // These are Mole's most recent entries, not lifetime totals.
+            Text("From Mole’s latest \(log.limit > 0 ? "\(log.limit)" : "") entries — choose how many with Show in the toolbar.")
+                .font(.caption)
+                .foregroundStyle(Color.digTextSecondary)
         }
     }
 
     private func sessions(_ log: HistoryLog) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Sessions")
-                .font(.headline)
-                .foregroundStyle(Color.digText)
+            HStack {
+                Text("Sessions")
+                    .font(.headline)
+                    .foregroundStyle(Color.digText)
+                Spacer()
+                let previews = log.sessions.count { $0.isPreview }
+                if previews > 0 {
+                    Toggle("Show \(previews) previews", isOn: Binding(
+                        get: { model.showingPreviews }, set: { model.showingPreviews = $0 }
+                    ))
+                    .toggleStyle(.checkbox)
+                    .font(.caption)
+                    .help("Dry runs Mole logged — dig runs one for every preview it shows")
+                }
+            }
                 .accessibilityAddTraits(.isHeader)
 
             DigGlassGroup(spacing: 8) {
                 VStack(spacing: 8) {
-                    ForEach(log.sessions) { session in
+                    ForEach(model.visibleSessions(log)) { session in
                         HStack(spacing: 12) {
                             Image(systemName: symbol(for: session.command))
                                 .foregroundStyle(Color.digClay)
@@ -130,7 +154,7 @@ struct HistoryView: View {
                                 .accessibilityHidden(true)
 
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(session.command.capitalized)
+                                Text(session.displayName)
                                     .font(.callout.weight(.medium))
                                     .foregroundStyle(Color.digText)
                                 Text(session.startedAt)

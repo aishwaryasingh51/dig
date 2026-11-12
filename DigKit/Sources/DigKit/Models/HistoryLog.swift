@@ -50,6 +50,17 @@ public struct HistoryLog: Decodable, Sendable {
             size = c.v(.size, ""); operationCount = c.v(.operationCount, 0)
             actions = c.v(.actions, Actions())
         }
+        /// A dry run. Mole 1.71 logs these as sessions too ("clean-dry-run"),
+        /// and dig runs one for every preview it shows.
+        public var isPreview: Bool { command.lowercased().contains("dry-run") }
+
+        /// "Clean", "Clean preview" — rather than Mole's raw command token.
+        public var displayName: String {
+            let base = command.lowercased().replacingOccurrences(of: "-dry-run", with: "")
+            let name = base.prefix(1).uppercased() + base.dropFirst()
+            return isPreview ? name + " preview" : name
+        }
+
         /// A session with no end timestamp was interrupted or is still running.
         public var isComplete: Bool { !endedAt.isEmpty }
     }

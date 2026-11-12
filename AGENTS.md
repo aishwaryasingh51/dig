@@ -100,6 +100,13 @@ up automatically. No need to regenerate the project to add a file.
 
 **`scripts/check.sh`** is the loop: DigKit's fast suite, then the app build,
 failing loudly if zero tests ran. `--live` adds the opt-in clean tests.
+Debug builds take **`-digSnapshot <dir>`**: dig walks every section in light
+and dark, runs the read-only scans and previews, writes PNGs, and quits. Use the
+`*-layer.png` files — `cacheDisplay` captures only AppKit chrome on macOS 26+,
+leaving SwiftUI content blank. Glass, checkboxes and other AppKit controls do
+not appear in the layer render either; judge layout, copy and data from it.
+No Screen Recording permission is needed: an app may render its own windows.
+
 `scripts/install-local.sh` builds Release, signs with the local identity and
 installs to `/Applications`.
 

@@ -25,7 +25,7 @@ Last updated: 2026-11-12 · macOS 27.0.1 · Mole CLI 1.71.0 (tested series: 1.71
 | | |
 |---|---|
 | Build | ✅ `BUILD SUCCEEDED`, arm64, macOS 26.0 target |
-| Tests | ✅ 158 passing in 21 suites, plus 4 opt-in live clean tests — on Mole 1.71 |
+| Tests | ✅ 160 passing in 22 suites, plus 4 opt-in live clean tests — on Mole 1.71 |
 | Commits | 13 · pushed to `aishwaryasingh51/dig` (private) |
 | Sections shipped | **9 of 9** — every sidebar item works (Mole section added) |
 | App icon | ✅ shovel, verified rendering via Launch Services |
@@ -323,7 +323,7 @@ deleted by the next.
 | ✅ | Independent review pass; all 10 findings fixed with tests |
 | ✅ | Release build installed to `/Applications` and launching |
 | ⏳ | **Real Clean / Purge / Installers pass on a throwaway macOS account** — needs the owner (admin rights) |
-| ⏳ | Visual pass of every screen — needs Screen Recording permission for the terminal, or a person |
+| ✅ | Visual pass of every screen, light and dark, via `-digSnapshot` (layout, copy, data; glass chrome still wants a human look) |
 | ⏳ | `clean --external` against a real external drive |
 | ⏳ | One week of daily use with no surprises |
 
