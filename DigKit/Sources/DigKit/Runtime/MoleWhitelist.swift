@@ -76,9 +76,11 @@ public struct MoleWhitelist: Sendable {
     }
 
     private let scanner: MoleScanner
+    private let home: URL
 
     public init(executable: URL, home: URL = URL(filePath: NSHomeDirectory())) {
         self.scanner = MoleScanner(executable: executable, home: home)
+        self.home = home
     }
 
     /// Everything Mole offers to protect, in its own order.
@@ -96,9 +98,31 @@ public struct MoleWhitelist: Sendable {
             }
     }
 
-    /// Patterns currently saved, read through Mole's own `load_whitelist`.
+    /// Patterns in force that the user can change, read through Mole's own
+    /// `load_whitelist`: the saved file, or Mole's replaceable defaults when
+    /// there is no file. Mole's mandatory set (``alwaysProtected(_:)``) is left
+    /// out — it applies regardless and no save can remove it.
     public func saved(_ mode: Mode) async throws -> [String] {
-        try await scanner.bridge("whitelist-load", mode.rawValue)
+        let mandatory = Set(try await alwaysProtected(mode))
+        return try await lines("whitelist-load", mode).filter { !mandatory.contains($0) }
+    }
+
+    /// Mole's `SAFETY_WHITELIST_PATTERNS`: merged into every clean whitelist.
+    public func alwaysProtected(_ mode: Mode) async throws -> [String] {
+        try await lines("whitelist-safety", mode)
+    }
+
+    /// True when the user has a saved file for `mode`. Without one, Mole's
+    /// defaults apply — and saving any change replaces them with the saved set.
+    public func hasSavedFile(_ mode: Mode) -> Bool {
+        let name = mode == .clean ? "whitelist" : "whitelist_optimize"
+        return FileManager.default.fileExists(
+            atPath: home.appending(path: ".config/mole/\(name)").path(percentEncoded: false)
+        )
+    }
+
+    private func lines(_ command: String, _ mode: Mode) async throws -> [String] {
+        try await scanner.bridge(command, mode.rawValue)
             .split(separator: "\n")
             .map(String.init)
             .filter { !$0.isEmpty }

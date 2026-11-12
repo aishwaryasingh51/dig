@@ -47,7 +47,9 @@ struct MoleWhitelistTests {
         #expect(items.count > 50, "Mole ships ~79 protectable caches")
         #expect(items.allSatisfy { !$0.name.isEmpty && !$0.pattern.isEmpty })
         #expect(items.contains { $0.name.contains("Xcode DerivedData") })
-        #expect(items.contains { $0.name.contains("Maven") })
+        // Mole 1.71 dropped Maven from this list; asserting on what it offers
+        // now, not on a list dig remembers, is the point of this test.
+        #expect(items.contains { $0.name.contains("Gradle") })
     }
 
     @Test("optimize mode offers maintenance tasks, not paths")
@@ -192,4 +194,27 @@ struct MoleWhitelistTests {
         let item = MoleWhitelist.Item(name: "x", pattern: "y", category: raw)
         #expect(item.categoryTitle == expected)
     }
+
+    @Test("Mole's mandatory protections are reported apart from the user's own")
+    func mandatorySetIsSeparate() async throws {
+        let sandbox = try Sandbox()
+        try await sandbox.whitelist.save(["~/Library/Caches/Mine/*"], mode: .clean)
+
+        let mandatory = try await sandbox.whitelist.alwaysProtected(.clean)
+        #expect(mandatory.contains("FINDER_METADATA"))
+        #expect(mandatory.contains { $0.hasPrefix("~/Library/Caches/") }, "contracted to ~ form")
+        #expect(try await sandbox.whitelist.saved(.clean) == ["~/Library/Caches/Mine/*"])
+        #expect(try await sandbox.whitelist.alwaysProtected(.optimize).isEmpty)
+    }
+
+    @Test("with no saved file, Mole's defaults are what is in force")
+    func defaultsWhenNoFile() async throws {
+        let sandbox = try Sandbox()
+        #expect(!sandbox.whitelist.hasSavedFile(.clean))
+        let saved = try await sandbox.whitelist.saved(.clean)
+        #expect(saved.contains("~/Library/Caches/ms-playwright*"))
+        #expect(saved.allSatisfy { !$0.hasPrefix(sandbox.home.path(percentEncoded: false)) },
+                "absolute home paths must be contracted, or items show unticked")
+    }
 }
+

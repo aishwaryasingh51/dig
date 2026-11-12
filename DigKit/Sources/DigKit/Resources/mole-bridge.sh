@@ -109,7 +109,7 @@ installer-scan)
     scan_all_installers 2>/dev/null | grep -v '^$' | sort -u | emit_with_sizes
     ;;
 
-whitelist-items|whitelist-load|whitelist-save)
+whitelist-items|whitelist-load|whitelist-save|whitelist-safety)
     mode="${3:-clean}"
     case "$mode" in
         clean|optimize) ;;
@@ -127,6 +127,14 @@ whitelist-items|whitelist-load|whitelist-save)
     # produces patterns like "\~/Library/Caches/..." that match nothing.
     portable_home='~'
     to_portable() { printf '%s' "${1/#\$HOME/$portable_home}"; }
+    # The same, for a pattern Mole has already expanded to an absolute path.
+    contract_home() {
+        if [[ -n "$HOME" && "$1" == "$HOME"/* ]]; then
+            printf '%s%s\n' "$portable_home" "${1#"$HOME"}"
+        else
+            printf '%s\n' "$1"
+        fi
+    }
 
     case "$COMMAND" in
     whitelist-items)
@@ -144,10 +152,22 @@ whitelist-items|whitelist-load|whitelist-save)
 
     whitelist-load)
         # Mole's own reader: strips comments and blanks, handles the legacy
-        # optimize config file.
+        # optimize config file. It returns patterns *expanded* to absolute
+        # paths, while the offered items (and the file) use "~/...". Contract
+        # them back so a saved item is recognised as that item rather than
+        # shown as a hand-edited entry with its real checkbox unticked.
         load_whitelist "$mode" 2>/dev/null
         if [ ${#WHITELIST_PATTERNS[@]} -gt 0 ]; then
-            printf '%s\n' "${WHITELIST_PATTERNS[@]}"
+            for pattern in "${WHITELIST_PATTERNS[@]}"; do contract_home "$pattern"; done
+        fi
+        ;;
+
+    whitelist-safety)
+        # Mole's mandatory protections. load_whitelist merges these into every
+        # clean whitelist, saved or not, and no save can remove them; the
+        # editor shows them as locked rather than as the user's own choices.
+        if [ "$mode" = clean ] && [ ${#SAFETY_WHITELIST_PATTERNS[@]} -gt 0 ]; then
+            for pattern in "${SAFETY_WHITELIST_PATTERNS[@]}"; do contract_home "$pattern"; done
         fi
         ;;
 

@@ -21,6 +21,11 @@ final class WhitelistModel {
     /// hand-edited entries, or ones from a newer CLI. Shown, never silently
     /// dropped, because saving rewrites the whole file.
     private(set) var custom: [String] = []
+    /// Mole's mandatory set: applied whatever is saved, so shown locked.
+    private(set) var mandatory: [String] = []
+    /// No saved file yet: what is ticked is Mole's defaults, and saving any
+    /// change replaces them with exactly the saved set.
+    private(set) var usingDefaults = false
     private(set) var selected: Set<String> = []
     private var original: Set<String> = []
 
@@ -56,9 +61,11 @@ final class WhitelistModel {
         phase = .loading
         do {
             items = try await whitelist.availableItems(mode)
+            mandatory = try await whitelist.alwaysProtected(mode)
             let saved = Set(try await whitelist.saved(mode))
             let offered = Set(items.map(\.pattern))
             custom = saved.subtracting(offered).sorted()
+            usingDefaults = !whitelist.hasSavedFile(mode)
             selected = saved
             original = saved
             phase = .ready
@@ -81,10 +88,16 @@ final class WhitelistModel {
             // passed back or they would be silently deleted.
             try await whitelist.save(Array(selected), mode: mode)
             original = selected
+            usingDefaults = false
             phase = .ready
         } catch {
             phase = .failed(String(describing: error))
         }
+    }
+
+    /// Mole stores Finder-metadata protection as a sentinel word, not a path.
+    static func displayName(for pattern: String) -> String {
+        pattern == "FINDER_METADATA" ? "Finder metadata (.DS_Store and similar)" : pattern
     }
 
     func revert() { selected = original }
@@ -141,10 +154,29 @@ struct WhitelistView: View {
     private var list: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
+                if model.usingDefaults, model.mode == .clean {
+                    Label {
+                        Text("You haven’t saved a list yet, so Mole’s defaults are in force — these are what’s ticked. Saving any change makes your saved list the complete set, replacing the defaults.")
+                    } icon: {
+                        Image(systemName: "info.circle").foregroundStyle(Color.digAmber)
+                    }
+                    .font(.callout)
+                    .foregroundStyle(Color.digText)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .digCard(cornerRadius: 12)
+                }
                 if !model.custom.isEmpty {
                     section("Added outside dig") {
                         ForEach(model.custom, id: \.self) { pattern in
-                            row(name: pattern, pattern: pattern, monospaced: true)
+                            row(name: WhitelistModel.displayName(for: pattern), pattern: pattern, monospaced: true)
+                        }
+                    }
+                }
+                if !model.mandatory.isEmpty {
+                    section("Always protected by Mole") {
+                        ForEach(model.mandatory, id: \.self) { pattern in
+                            lockedRow(WhitelistModel.displayName(for: pattern), pattern: pattern)
                         }
                     }
                 }
@@ -202,6 +234,28 @@ struct WhitelistView: View {
         .accessibilityLabel(name)
         .accessibilityValue(model.isSelected(pattern) ? "protected" : "not protected")
         .accessibilityAddTraits(.isButton)
+    }
+
+    /// Mole merges these into every clean whitelist; no save can remove them.
+    private func lockedRow(_ name: String, pattern: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "lock.fill")
+                .font(.caption)
+                .foregroundStyle(Color.digTextSecondary)
+                .frame(width: 14)
+            Text(name)
+                .font(.callout.monospaced())
+                .foregroundStyle(Color.digTextSecondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: 4)
+        }
+        .padding(.vertical, 3)
+        .padding(.horizontal, 8)
+        .help("Mole always protects this, whatever you save.")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name)
+        .accessibilityValue("always protected by Mole")
     }
 
     private var footer: some View {
