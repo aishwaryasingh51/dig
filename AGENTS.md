@@ -96,6 +96,11 @@ up automatically. No need to regenerate the project to add a file.
 
 ## Build and test
 
+**`scripts/check.sh`** is the loop: DigKit's fast suite, then the app build,
+failing loudly if zero tests ran. `--live` adds the opt-in clean tests.
+`scripts/install-local.sh` builds Release, signs with the local identity and
+installs to `/Applications`.
+
 **`xcode-select` on this machine points at CommandLineTools, not Xcode.** Every
 `xcodebuild` invocation needs `DEVELOPER_DIR`, or fix it once with
 `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer` (needs your
