@@ -8,7 +8,7 @@ what to pick up next.
 committed drift (Swift committed after the last doc change). Run it by hand any
 time. See *Keeping the docs true* in `CLAUDE.md` for what it cannot catch.
 
-Last updated: 2026-08-05 · macOS 26.6 · Xcode 26.6 · Mole CLI 1.48.1
+Last updated: 2026-11-12 · macOS 27.0.1 · Mole CLI 1.71.0 (tested series: 1.71.x)
 
 | Marker | Meaning |
 |---|---|
@@ -25,7 +25,7 @@ Last updated: 2026-08-05 · macOS 26.6 · Xcode 26.6 · Mole CLI 1.48.1
 | | |
 |---|---|
 | Build | ✅ `BUILD SUCCEEDED`, arm64, macOS 26.0 target |
-| Tests | ✅ 104 passing in 14 suites (~34s), plus 4 opt-in live tests |
+| Tests | ✅ 131 passing in 20 suites, plus 5 opt-in live clean tests — on Mole 1.71 |
 | Commits | 13 · pushed to `aishwaryasingh51/dig` (private) |
 | Sections shipped | **8 of 8** — every sidebar item works |
 | App icon | ✅ shovel, verified rendering via Launch Services |
@@ -283,6 +283,16 @@ comment at the relevant code.
 | dig's behaviour drifting from the CLI's | ✅ Mitigated — no cleaning policy in dig; test fails if the target lists differ |
 
 ---
+
+## Review pass — 2026-11-12 (branch `review-fixes`)
+
+Plan: `~/.claude/plans/i-need-a-comprehensive-cryptic-metcalfe.md`.
+
+- ✅ Phase 0 safety: defaults kept during clean (C1), Purge/Installers really trash (C2), honest confirmations (C3), one operation at a time + state kept across navigation (C4), stop/quit safety (H4), stale-preview guard + Mole's actual results (H3)
+- ⏳ Step 7: real Clean/Purge/Installers pass on a throwaway macOS account — **needs the owner** (admin rights)
+- ✅ Phase 1: 1.71 preview format, whitelist editor state, NUL-safe scans, installer scan, uninstall via Terminal, version check, medium fixes
+- ✅ Phase 2 steps 14–17: window reopen, Clean review polish, honest Sweep copy + errors, Settings/About/Go menu
+- ⏳ Step 18 accessibility pass, Phase 3 parity, Phase 4 local install
 
 ## Next up
 
