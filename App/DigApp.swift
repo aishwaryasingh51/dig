@@ -28,6 +28,26 @@ struct DigApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .windowToolbarStyle(.unified)
+        .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About dig") { AboutPanel.show() }
+            }
+            CommandMenu("Go") {
+                ForEach(Array(DigSection.allCases.enumerated()), id: \.element) { index, section in
+                    Button(section.title) { runtime.models?.selection = section }
+                        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
+                        .disabled(runtime.models == nil)
+                }
+                Divider()
+                Button("Rescan") { runtime.models?.rescan() }
+                    .keyboardShortcut("r", modifiers: .command)
+                    .disabled(!(runtime.models?.canRescan ?? false))
+            }
+        }
+
+        Settings {
+            SettingsView(runtime: runtime)
+        }
 
         MenuBarExtra {
             MenuBarPanel(status: runtime.menuBar.current)

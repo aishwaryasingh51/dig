@@ -26,6 +26,10 @@ final class AppModels {
     let optimize: OptimizeModel
     let history: HistoryModel
 
+    /// The visible section. Here rather than in `RootView` so the Go menu's
+    /// shortcuts can change it.
+    var selection: DigSection = .burrow
+
     /// The CLI's version, once known; drives the untested-version banner.
     private(set) var cliVersion: String?
     var isUntestedVersion: Bool { cliVersion.map { !MoleCompatibility.isTested($0) } ?? false }
@@ -44,4 +48,50 @@ final class AppModels {
             self?.cliVersion = try? await client.version()
         }
     }
+
+    // MARK: - Commands
+
+    /// What ⌘R does in the visible section; nil where it means nothing.
+    var canRescan: Bool {
+        switch selection {
+        case .clean: if case .cleaning = clean.phase { false } else { true }
+        case .purge: purge.phase != .removing && purge.phase != .scanning
+        case .installers: installers.phase != .removing && installers.phase != .scanning
+        case .apps, .analyze, .history: true
+        case .burrow, .optimize: false
+        }
+    }
+
+    func rescan() {
+        guard canRescan else { return }
+        switch selection {
+        case .clean: Task { await clean.scan() }
+        case .purge: Task { await purge.scan() }
+        case .installers: Task { await installers.scan() }
+        case .apps: Task { await apps.load() }
+        case .analyze: analyze.rescan()
+        case .history: Task { await history.load() }
+        case .burrow, .optimize: break
+        }
+    }
+
+    /// Reclaimable space a section has found, for its sidebar badge.
+    func badge(for section: DigSection) -> String? {
+        let bytes: Int
+        switch section {
+        case .clean:
+            guard case .reviewing = clean.phase else { return nil }
+            bytes = clean.selectedBytes
+        case .purge:
+            guard purge.phase == .ready else { return nil }
+            bytes = purge.totalBytes
+        case .installers:
+            guard installers.phase == .ready else { return nil }
+            bytes = installers.totalBytes
+        case .burrow, .analyze, .apps, .optimize, .history:
+            return nil
+        }
+        return bytes > 0 ? ByteString.format(bytes) : nil
+    }
 }
+

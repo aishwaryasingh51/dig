@@ -48,13 +48,15 @@ struct RootView: View {
     /// selection; their models must not, or state and running work die on
     /// every navigation.
     let models: AppModels
-    @State private var selection: DigSection = .burrow
 
     private var client: MoleClient { models.client }
 
     var body: some View {
         NavigationSplitView {
-            List(DigSection.allCases, selection: $selection) { section in
+            List(DigSection.allCases, selection: Binding(
+                get: { models.selection },
+                set: { if let new = $0 { models.selection = new } }
+            )) { section in
                 NavigationLink(value: section) {
                     HStack {
                         Label(section.title, systemImage: section.symbol)
@@ -66,6 +68,7 @@ struct RootView: View {
                         }
                     }
                 }
+                .badge(models.badge(for: section).map { Text($0) })
             }
             .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
             .listStyle(.sidebar)
@@ -87,7 +90,7 @@ struct RootView: View {
     /// which is how four sections sat in the sidebar doing nothing.
     @ViewBuilder
     private var detail: some View {
-        switch selection {
+        switch models.selection {
         case .burrow:
             BurrowView(status: models.status)
         case .clean:
