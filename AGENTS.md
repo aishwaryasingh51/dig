@@ -32,7 +32,7 @@ When you change code, ask which of these is now wrong:
 
 ### The check
 
-`.Codex/hooks/check-docs.sh` runs on `Stop` and flags two kinds of drift:
+`.claude/hooks/check-docs.sh` runs on `Stop` and flags two kinds of drift:
 
 1. **Uncommitted** — Swift modified in the working tree with no doc touched.
 2. **Committed** — the last commit touching Swift is newer than the last commit
@@ -41,7 +41,7 @@ When you change code, ask which of these is now wrong:
 The second case is why the first version of this hook was useless: it only
 looked at the working tree, so once work was committed the tree was clean, the
 check passed, and the docs rotted through several milestones while it stayed
-silent. Run it by hand any time with `./.Codex/hooks/check-docs.sh`.
+silent. Run it by hand any time with `./.claude/hooks/check-docs.sh`.
 
 It fires **once per HEAD commit** (tracked in `.git/dig-docs-checked`), so a
 change that genuinely needs no doc update will not trap you in a loop.
@@ -127,11 +127,17 @@ cd DigKit && swift test
 
 # Live clean tests, opt-in (~150s: each dry run scans system paths too).
 # Run before touching anything in the clean path.
-cd DigKit && DIG_LIVE_CLEAN_TESTS=1 swift test --filter WhitelistLiveTests
+cd DigKit && DIG_LIVE_CLEAN_TESTS=1 swift test --filter "WhitelistLiveTests|ExternalCleanLiveTests"
+# or everything at once: scripts/check.sh --live
 ```
 
-The live-CLI tests skip themselves when no `mo` is installed, and are read-only:
-nothing in any suite deletes, uninstalls, or escalates privileges.
+The live-CLI tests skip themselves when no `mo` is installed. They never touch
+the real home folder (each run gets a sandbox `HOME`), never uninstall, and
+never escalate privileges. The only real deletions happen on throwaway targets:
+`ExternalCleanLiveTests` runs `mo clean --external` on a 20 MB APFS disk image
+it creates, mounts with `-nobrowse` and detaches afterwards (diskutil reports a
+mounted image as non-internal, protocol "Disk Image", which is all Mole asks of
+a drive), and the bridge removal test sends files to `MOLE_TEST_TRASH_DIR`.
 
 Filter by **type name** (`--filter WhitelistLiveTests`), not by the display name
 in `@Suite("…")` — a filter with spaces matches nothing and reports "0 tests"
@@ -371,7 +377,7 @@ Development and the primary target are the same box:
 | Chip | Apple M5 — 10 cores (4 Super + 6 Efficiency), 10-core GPU |
 | Memory | 32 GB unified |
 | Storage | 460 GB |
-| OS | macOS 26.6 (Tahoe) |
+| OS | macOS 27.0.1 (verified; deployment target 26.0) |
 | Metal | Metal 4 |
 
 dig is arm64-only (`ARCHS = arm64`, `EXCLUDED_ARCHS = x86_64`) with a macOS 26.0

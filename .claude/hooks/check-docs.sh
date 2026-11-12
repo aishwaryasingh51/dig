@@ -23,7 +23,7 @@ root="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}"
 cd "$root" 2>/dev/null || exit 0
 git rev-parse --git-dir >/dev/null 2>&1 || exit 0
 
-DOCS=(README.md CLAUDE.md docs/progress.md docs/design.md docs/requirements.md docs/mole-fit-comparison.md)
+DOCS=(README.md AGENTS.md CLAUDE.md docs/progress.md docs/design.md docs/requirements.md docs/mole-fit-comparison.md)
 
 emit() { # $1 = reason, $2 = short summary
     cat <<JSON
@@ -35,7 +35,7 @@ emit() { # $1 = reason, $2 = short summary
 JSON
 }
 
-guidance="Update the docs to match, then stop again. docs/progress.md is required — move a marker, add a verified finding, or adjust a risk. Then check the others: README.md (the status table, which readers see first), CLAUDE.md (invariants, CLI quirks, build commands), docs/design.md (visual, motion or copy rules), docs/requirements.md (scope added, dropped or reinterpreted). If a change genuinely needs no doc update, say so in one line and stop again — this fires only once per commit and will not block you twice."
+guidance="Update the docs to match, then stop again. docs/progress.md is required — move a marker, add a verified finding, or adjust a risk. Then check the others: README.md (the status table, which readers see first), AGENTS.md (invariants, CLI quirks, build commands), docs/design.md (visual, motion or copy rules), docs/requirements.md (scope added, dropped or reinterpreted). If a change genuinely needs no doc update, say so in one line and stop again — this fires only once per commit and will not block you twice."
 
 # --- 1. Uncommitted drift ----------------------------------------------------
 swift_dirty=$(git status --porcelain -- '*.swift' 2>/dev/null | wc -l | tr -d ' ')

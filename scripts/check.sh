@@ -16,7 +16,7 @@ echo "$out" | grep -qE "Test run with [1-9][0-9]* tests" || { echo "no tests ran
 
 if [[ "${1:-}" == "--live" ]]; then
     echo "== Live clean tests"
-    live=$(cd DigKit && DIG_LIVE_CLEAN_TESTS=1 swift test --filter WhitelistLiveTests 2>&1) \
+    live=$(cd DigKit && DIG_LIVE_CLEAN_TESTS=1 swift test --filter "WhitelistLiveTests|ExternalCleanLiveTests" 2>&1) \
         || { echo "$live" | grep -E "error:|✘" | head -40; exit 1; }
     echo "$live" | grep -E "Test run with" | tail -1
 fi

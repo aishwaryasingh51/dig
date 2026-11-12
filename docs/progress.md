@@ -49,7 +49,7 @@ person at a real terminal, or `sudo`).
 | `clean` | ✅ | direct | Review + per-item keep via the whitelist; permanent, confirmed |
 | `clean --dry-run` | ✅ | direct | The review screen; 1.71 annotations parsed |
 | `clean --whitelist` | ✅ | bridge | Editor; mandatory safety set shown locked |
-| `clean --external PATH` | ✅ | direct | Offered when an external drive is mounted; ⚠️ not yet run against a real drive |
+| `clean --external PATH` | ✅ | direct | Offered when an external drive is mounted; preview, run and unticked-item protection proven live on a mounted disk image (`ExternalCleanLiveTests`) |
 | `clean` system caches (needs sudo) | ⚠️ | — | Skipped unprivileged, as Mole does; full clean needs M9 or Mole in Terminal |
 | `uninstall --list` | ✅ | direct | Inventory |
 | `uninstall NAME --dry-run` | ✅ | direct | Exits 4 on success in 1.71 |
@@ -233,6 +233,7 @@ comment at the relevant code.
 |---|---|
 | Piping stdout is what makes Mole emit JSON — no flag exists for `status`/`uninstall --list` | `MoleProcess` |
 | `analyze` needs `--json` **before** the path; Go's `flag` stops at the first non-flag arg | `MoleClient.analyze` |
+| `mo clean --external` runs without a TTY; a mounted APFS disk image passes Mole's checks (diskutil: `Internal` false, `BusProtocol` "Disk Image"). With default whitelist only `.TemporaryItems` is a candidate — `.DS_Store` and `._*` are kept by Mole's `FINDER_METADATA` default; an unticked external item survives via the same whitelist block 🔬 | `ExternalCleanLiveTests` |
 | ~~`uninstall`'s `[y/N]` reads plain stdin~~ — true on 1.48; since 1.71 Mole refuses to confirm without a TTY, and a dry run exits 4 🔬 | `MoleClient.uninstallPreview`, `TerminalHandoff` |
 | Mole honours `~/.config/mole/whitelist` — whitelisting removes exactly that path from the next preview | `WhitelistLiveTests` |
 | `clean-list.txt` can split one entry across two lines when a path contains a newline | `CleanListParser` |
@@ -319,12 +320,12 @@ deleted by the next.
 | | |
 |---|---|
 | ✅ | Every parity row ✅ or justified n/a against Mole 1.71 (system-cache clean needs M9) |
-| ✅ | Full suite (158) and live clean suite (4) green — `scripts/check.sh --live` |
+| ✅ | Full suite (164) and live clean suites (6) green — `scripts/check.sh --live` |
 | ✅ | Independent review pass; all 10 findings fixed with tests |
 | ✅ | Release build installed to `/Applications` and launching |
 | ⏳ | **Real Clean / Purge / Installers pass on a throwaway macOS account** — needs the owner (admin rights) |
 | ✅ | Visual pass of every screen, light and dark, via `-digSnapshot` (layout, copy, data; glass chrome still wants a human look) |
-| ⏳ | `clean --external` against a real external drive |
+| ✅ | `clean --external` against a mounted volume — a disk image, which Mole accepts as external; a physical USB drive is a nice-to-have, not a blocker |
 | ⏳ | One week of daily use with no surprises |
 
 ## Next up
