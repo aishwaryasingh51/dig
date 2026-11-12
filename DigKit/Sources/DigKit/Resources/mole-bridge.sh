@@ -19,7 +19,7 @@
 #   mole-bridge.sh <libexec> targets
 #   mole-bridge.sh <libexec> purge-scan
 #   mole-bridge.sh <libexec> installer-scan
-#   mole-bridge.sh <libexec> remove <permanent|trash>   # paths on stdin, NUL-separated
+#   mole-bridge.sh <libexec> remove <permanent|trash>   # paths on stdin, NUL-separated; via mole_delete
 #
 # Scan output is one record per line: <size-kb>\t<path>
 
@@ -178,13 +178,16 @@ remove)
     esac
     export MOLE_DELETE_MODE="$mode"
 
-    # Mole's safe_remove validates the path, honours the user's whitelist, and
-    # records the deletion in the history log — none of which dig should be
-    # reimplementing. Exit status per path is reported back so the UI can show
-    # partial failures.
+    # Mole's mole_delete validates the path, records the deletion in its
+    # deletions log and, in trash mode, moves it to the Trash — refusing a
+    # permanent delete if the Trash is unavailable. Not safe_remove: that ends
+    # in `rm -rf` and ignores MOLE_DELETE_MODE, so it deleted permanently while
+    # dig's UI said "Move to Trash". Exit status per path is reported back so
+    # the UI can show partial failures.
+    export MOLE_CURRENT_COMMAND=purge
     while IFS= read -r -d '' path; do
         [ -n "$path" ] || continue
-        if safe_remove "$path" true 2>/dev/null; then
+        if mole_delete "$path" false 2>/dev/null; then
             printf 'ok\t%s\n' "$path"
         else
             printf 'fail\t%s\n' "$path"

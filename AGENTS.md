@@ -185,10 +185,17 @@ this by deriving a delete list from the parser.
 
 ### 5. dig deletes only to the Trash
 
-Where dig deletes anything itself (Purge, Installers), it goes through
-`TrashRemover`, which only ever calls `FileManager.trashItem`. `removeItem` must
-not appear anywhere in that path. Partial failures are reported per item rather
-than collapsing the whole run.
+Where dig removes anything itself (Purge, Installers), the bridge calls Mole's
+**`mole_delete`** with `MOLE_DELETE_MODE=trash`, which moves to the Trash via
+`/usr/bin/trash` and *refuses* a permanent delete if the Trash is unavailable.
+**Never `safe_remove`**: in Mole 1.71 it ends in `rm -rf` and ignores
+`MOLE_DELETE_MODE` — dig used it and deleted permanently while the UI said
+"Move to Trash". `removalIsRecoverable` asserts the file *arrives* in a trash
+dir (via Mole's `MOLE_TEST_TRASH_DIR`), not merely that it is gone; "gone" is
+what `rm -rf` also satisfies. Partial failures are reported per item.
+
+`mo clean` itself deletes **permanently** — cache paths never go through
+`mole_delete`. dig cannot change that and must say so before a clean.
 
 ### 6. dig never defines what to clean — Mole does
 
@@ -200,7 +207,7 @@ of files from the ones the CLI cleans, which is the one thing it must never do.
 Purge and Installers cannot be driven through `mo` non-interactively, so
 `mole-bridge.sh` sources Mole's shell libraries and calls its own
 `scan_purge_targets`, `filter_nested_artifacts`, `filter_protected_artifacts`,
-`scan_all_installers` and `safe_remove` (with `MOLE_DELETE_MODE=trash`).
+`scan_all_installers` and `mole_delete` (with `MOLE_DELETE_MODE=trash`).
 
 This invariant exists because dig broke it once. An earlier `DiskScanner`
 reimplemented the scan and knew 13 of Mole's 34 purge targets, *excluded*

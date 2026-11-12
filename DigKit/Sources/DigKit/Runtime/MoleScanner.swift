@@ -51,10 +51,18 @@ public struct MoleScanner: Sendable {
 
     public let executable: URL
     public let home: URL
+    /// Extra environment for the bridge. Tests use it for Mole's own
+    /// `MOLE_TEST_TRASH_DIR`; the app passes nothing.
+    let environment: [String: String]
 
     public init(executable: URL, home: URL = URL(filePath: NSHomeDirectory())) {
+        self.init(executable: executable, home: home, environment: [:])
+    }
+
+    init(executable: URL, home: URL = URL(filePath: NSHomeDirectory()), environment: [String: String]) {
         self.executable = executable
         self.home = home
+        self.environment = environment
     }
 
     // MARK: - Locating Mole's libraries
@@ -155,9 +163,10 @@ public struct MoleScanner: Sendable {
         public var allSucceeded: Bool { failed.isEmpty }
     }
 
-    /// Removes via Mole's `safe_remove`, which validates the path, honours the
-    /// user's whitelist and writes the deletion to Mole's history log. dig does
-    /// not delete these itself — it asks Mole to, in trash mode.
+    /// Removes via Mole's `mole_delete`, which validates the path, logs to
+    /// Mole's deletions log and, in trash mode, moves to the Trash — refusing
+    /// a permanent delete if the Trash is unavailable. Not `safe_remove`: that
+    /// ends in `rm -rf` and ignores `MOLE_DELETE_MODE` entirely.
     public func remove(
         _ candidates: [ScanCandidate],
         mode: RemovalMode = .trash
@@ -201,7 +210,9 @@ public struct MoleScanner: Sendable {
                 executable: URL(filePath: "/bin/bash"),
                 arguments: [bridge.path(percentEncoded: false),
                             libexec.path(percentEncoded: false)] + arguments,
-                environmentOverrides: ["HOME": home.path(percentEncoded: false)],
+                environmentOverrides: environment.merging(
+                    ["HOME": home.path(percentEncoded: false)]
+                ) { _, home in home },
                 standardInput: stdin
             )
         )

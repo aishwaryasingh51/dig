@@ -135,33 +135,45 @@ struct MoleScannerTests {
         #expect(outcome.removedBytes == 0)
     }
 
-    /// Removal goes through Mole's `safe_remove` in trash mode, so it is
-    /// recoverable and gets logged to Mole's history like any other removal.
-    @Test("removal delegates to Mole and is recoverable")
-    func removalUsesMole() async throws {
+    /// Removal must be *recoverable*, not merely gone. The previous version of
+    /// this test only asserted the file disappeared, which `rm -rf` satisfies —
+    /// and that is exactly what Mole's `safe_remove` does, whatever
+    /// `MOLE_DELETE_MODE` says. Mole's test-only trash override makes the move
+    /// observable without touching the real Trash.
+    @Test("removal moves to the Trash through Mole, never deletes")
+    func removalIsRecoverable() async throws {
+        let source = try #require(MoleLocator().locate())
         let root = FileManager.default.temporaryDirectory
             .appending(path: "dig-molescan-\(UUID().uuidString)")
-        let victim = root.appending(path: "node_modules")
+        let trash = root.appending(path: "Trash")
+        let victim = root.appending(path: "proj/node_modules")
         try FileManager.default.createDirectory(at: victim, withIntermediateDirectories: true)
         try Data(repeating: 7, count: 4_096).write(to: victim.appending(path: "blob.bin"))
         defer { try? FileManager.default.removeItem(at: root) }
 
+        let scanner = MoleScanner(
+            executable: source.executable,
+            environment: ["MOLE_TEST_MODE": "1", "MOLE_TEST_TRASH_DIR": trash.path(percentEncoded: false)]
+        )
         let candidate = ScanCandidate(
             path: victim.path(percentEncoded: false), name: "node_modules",
-            container: "dig-molescan", kind: "build artifact",
-            bytes: 4_096, modified: Date()
+            container: "proj", kind: "build artifact", bytes: 4_096, modified: Date()
         )
 
-        let outcome = try await scanner.remove([candidate], mode: .trash)
+        let outcome = try await scanner.remove([candidate])
 
         #expect(outcome.allSucceeded, "Mole refused: \(outcome.failed.map(\.path))")
         #expect(!FileManager.default.fileExists(atPath: candidate.path))
+        let landed = (try? FileManager.default.contentsOfDirectory(atPath: trash.path(percentEncoded: false))) ?? []
+        #expect(landed.contains { $0.hasPrefix("node_modules") },
+                "gone but not in the Trash — it was deleted permanently")
+    }
 
-        // Tidy up whatever landed in the Trash.
-        if let trash = try? FileManager.default.url(
-            for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false
-        ) {
-            try? FileManager.default.removeItem(at: trash.appending(path: "node_modules"))
-        }
+    @Test("the bridge never removes through safe_remove, which ignores trash mode")
+    func bridgeAvoidsSafeRemove() throws {
+        let bridge = try String(contentsOf: try #require(MoleScanner.bridgeURL), encoding: .utf8)
+        let code = bridge.split(separator: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("#") }
+        #expect(!code.contains { $0.contains("safe_remove ") })
+        #expect(code.contains { $0.contains("mole_delete ") })
     }
 }
