@@ -21,7 +21,9 @@
 #   mole-bridge.sh <libexec> installer-scan
 #   mole-bridge.sh <libexec> remove <permanent|trash>   # paths on stdin, NUL-separated; via mole_delete
 #
-# Scan output is one record per line: <size-kb>\t<path>
+# Scan output is one record per NUL: <size-kb>\t<path>\0. NUL, not newline,
+# because a path may contain a newline, and Mole 1.71's installer scan already
+# emits NUL-separated paths.
 
 set -uo pipefail
 
@@ -42,10 +44,20 @@ export NO_COLOR=1
 source "$LIBEXEC/lib/core/common.sh" >/dev/null 2>&1
 source "$LIBEXEC/lib/clean/project.sh" >/dev/null 2>&1
 
+# Mole registers temp files as it works and expects its dispatcher to remove
+# them on exit; without this every bridge call leaked a mole.registry.<pid>.
+DIG_TEMP_FILES=()
+dig_cleanup() {
+    [ ${#DIG_TEMP_FILES[@]} -gt 0 ] && rm -f "${DIG_TEMP_FILES[@]}"
+    declare -F cleanup_temp_files >/dev/null 2>&1 && cleanup_temp_files >/dev/null 2>&1
+    return 0
+}
+trap dig_cleanup EXIT
+
 emit_with_sizes() {
-    # Reads paths on stdin, emits "<size-kb>\t<path>" using Mole's own sizer so
-    # the numbers match what the CLI would report.
-    while IFS= read -r path; do
+    # Reads NUL-separated paths on stdin, emits "<size-kb>\t<path>\0" using
+    # Mole's own sizer so the numbers match what the CLI would report.
+    while IFS= read -r -d '' path; do
         [ -n "$path" ] || continue
         [ -e "$path" ] || continue
         local kb=0
@@ -58,7 +70,7 @@ emit_with_sizes() {
         if [ -z "$kb" ] || [ "$kb" = "0" ]; then
             kb=$(du -sk "$path" 2>/dev/null | cut -f1)
         fi
-        printf '%s\t%s\n' "${kb:-0}" "$path"
+        printf '%s\t%s\0' "${kb:-0}" "$path"
     done
 }
 
@@ -72,7 +84,7 @@ purge-scan)
     load_purge_config >/dev/null 2>&1
     raw=$(mktemp "${TMPDIR:-/tmp}/dig-purge.XXXXXX")
     combined=$(mktemp "${TMPDIR:-/tmp}/dig-purge-all.XXXXXX")
-    trap 'rm -f "$raw" "$raw.raw" "$combined"' EXIT
+    DIG_TEMP_FILES+=("$raw" "$raw.raw" "$combined")
 
     for search_path in "${PURGE_SEARCH_PATHS[@]}"; do
         [ -d "$search_path" ] || continue
@@ -90,7 +102,21 @@ purge-scan)
     if declare -F filter_protected_artifacts >/dev/null 2>&1; then
         result=$(printf '%s\n' "$result" | filter_protected_artifacts 2>/dev/null || printf '%s\n' "$result")
     fi
-    printf '%s\n' "$result" | grep -v '^$' | sort -u | emit_with_sizes
+
+    # Mole's purge scan is newline-separated internally, so a path containing
+    # a newline arrives here split in two. Neither half can be a real artifact
+    # Mole found: keep only absolute paths whose final component is one of
+    # Mole's own targets. That uses Mole's list, not a dig policy.
+    is_purge_target() {
+        local name="$1" target
+        for target in "${PURGE_TARGETS[@]}"; do [ "$name" = "$target" ] && return 0; done
+        return 1
+    }
+    printf '%s\n' "$result" | while IFS= read -r path; do
+        [[ "$path" == /* ]] || continue
+        is_purge_target "${path##*/}" || continue
+        printf '%s\0' "$path"
+    done | sort -zu | emit_with_sizes
     ;;
 
 installer-scan)
@@ -105,8 +131,10 @@ installer-scan)
         echo "scan_all_installers unavailable" >&2
         exit 3
     }
-    # Takes no arguments and prints one path per line to stdout.
-    scan_all_installers 2>/dev/null | grep -v '^$' | sort -u | emit_with_sizes
+    # Mole 1.71 prints NUL-separated paths. (Reading them as lines with
+    # `grep -v '^$'` returned nothing, and under pipefail grep's "no match"
+    # exit failed the whole scan.)
+    scan_all_installers 2>/dev/null | sort -zu | emit_with_sizes
     ;;
 
 whitelist-items|whitelist-load|whitelist-save|whitelist-safety)

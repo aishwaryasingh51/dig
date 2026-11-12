@@ -252,6 +252,7 @@ comment at the relevant code.
 | `get_dir_size_kb` returns 0 for regular files — installers need `du` | `mole-bridge.sh` |
 | Whitelist patterns are stored as `~/…`; the picker's literal `$HOME` matches nothing, and `clean.sh` expands `~`, `$HOME` and `${HOME}` on read | `MoleWhitelist` |
 | `uninstall --whitelist` does not exist — Mole errors and points at clean/optimize | parity matrix |
+| Mole 1.71's installer scan emits NUL-separated paths; dig's line-based reader returned nothing | `mole-bridge.sh` installer-scan |
 | `load_whitelist` returns patterns expanded to absolute paths, while items and the file use `~/…`; the bridge contracts them back | `mole-bridge.sh` whitelist-load |
 | Mole 1.71 merges `SAFETY_WHITELIST_PATTERNS` into every clean whitelist; no save can remove them | editor "Always protected by Mole" |
 | Mole 1.71 preview rows read `<size>[, N items][, counted under <ancestor>]` or `size unknown`; covered rows are already inside their ancestor's size | `CleanListParser.parseAnnotation` |

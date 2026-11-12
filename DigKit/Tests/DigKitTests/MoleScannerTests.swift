@@ -179,4 +179,27 @@ struct MoleScannerTests {
         #expect(!code.contains { $0.contains("safe_remove ") })
         #expect(code.contains { $0.contains("mole_delete ") })
     }
+
+    /// Mole 1.71's installer scan emits NUL-separated paths. Reading them as
+    /// lines returned nothing at all; reading them as lines *and* finding one
+    /// would truncate a name containing a newline into a different, possibly
+    /// real, path — and offer that for deletion.
+    @Test("an installer whose name contains a newline comes back intact")
+    func newlineInInstallerName() async throws {
+        let source = try #require(MoleLocator().locate())
+        let home = FileManager.default.temporaryDirectory
+            .appending(path: "dig-inst-\(UUID().uuidString)")
+        let downloads = home.appending(path: "Downloads")
+        try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let odd = downloads.appending(path: "Odd\nName.dmg")
+        let plain = downloads.appending(path: "Plain.pkg")
+        for url in [odd, plain] { try Data(repeating: 1, count: 8_192).write(to: url) }
+
+        let found = try await MoleScanner(executable: source.executable, home: home)
+            .scan(.installers).map(\.path)
+
+        #expect(Set(found) == [odd.path(percentEncoded: false), plain.path(percentEncoded: false)])
+    }
 }
+

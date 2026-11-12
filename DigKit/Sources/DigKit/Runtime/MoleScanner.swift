@@ -131,7 +131,8 @@ public struct MoleScanner: Sendable {
 
     public func scan(_ kind: Kind) async throws -> [ScanCandidate] {
         let output = try await run(kind.bridgeCommand)
-        return output.split(separator: "\n").compactMap { line in
+        // NUL-separated records, because a path can contain a newline.
+        return output.split(separator: "\0").compactMap { line in
             // "<size-kb>\t<path>"
             let parts = line.split(separator: "\t", maxSplits: 1)
             guard parts.count == 2 else { return nil }

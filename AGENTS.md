@@ -275,6 +275,13 @@ for a clean, until the whitelist is restored — before replying.
 - **The two scripts guard `main` with different variables.** `purge.sh` uses
   `MOLE_SKIP_MAIN`; `installer.sh` uses `MOLE_TEST_MODE`. Sourcing either with
   the wrong one runs the interactive UI.
+- **Bridge scan output is NUL-separated** (`<kb>\t<path>\0`). Mole 1.71's
+  `scan_all_installers` itself emits NUL-separated paths; reading them as lines
+  returned nothing, and under `pipefail` a `grep -v '^$'` with no match failed
+  the whole scan. Never put `grep` in a bridge pipeline that may legitimately
+  be empty.
+- **The bridge must call Mole's `cleanup_temp_files` on exit** — the dispatcher
+  normally does; without it every call leaked a `mole.registry.<pid>`.
 - **`get_dir_size_kb` is directory-only** and returns 0 for a regular file, which
   matters because installers are files. The bridge falls back to `du`.
 - **`URL.path(percentEncoded:)` appends a trailing slash for directory URLs**
