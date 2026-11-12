@@ -25,7 +25,7 @@ Last updated: 2026-11-12 · macOS 27.0.1 · Mole CLI 1.71.0 (tested series: 1.71
 | | |
 |---|---|
 | Build | ✅ `BUILD SUCCEEDED`, arm64, macOS 26.0 target |
-| Tests | ✅ 131 passing in 20 suites, plus 5 opt-in live clean tests — on Mole 1.71 |
+| Tests | ✅ 128 passing in 18 suites, plus 4 opt-in live clean tests — on Mole 1.71 |
 | Commits | 13 · pushed to `aishwaryasingh51/dig` (private) |
 | Sections shipped | **8 of 8** — every sidebar item works |
 | App icon | ✅ shovel, verified rendering via Launch Services |
