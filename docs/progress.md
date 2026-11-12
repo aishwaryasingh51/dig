@@ -270,7 +270,7 @@ comment at the relevant code.
 | Root helper abused by another process | ⏳ Signature validation not yet written — must land with M9 |
 | Leaked child processes | ✅ Mitigated — `MoleWatch` + 2 lifetime tests |
 | Docs drifting behind the code | ✅ Mitigated — `Stop` hook now catches committed drift; README no longer duplicates status |
-| Purge deleting something not regenerable | ✅ Mitigated — Mole's own targets, exclusions and `safe_remove`; trash mode; divergence test |
+| Purge deleting something not regenerable | ✅ Mitigated — Mole's own targets, exclusions and `mole_delete` in trash mode (verified arriving in the Trash); divergence test |
 | dig's behaviour drifting from the CLI's | ✅ Mitigated — no cleaning policy in dig; test fails if the target lists differ |
 
 ---

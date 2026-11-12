@@ -105,7 +105,7 @@ Both CLI commands are TUI-locked, so dig cannot drive them through `mo`. It
 drives **Mole's own shell functions** instead: `mole-bridge.sh` sources
 `lib/clean/project.sh` and `bin/installer.sh` and calls `scan_purge_targets`,
 `filter_nested_artifacts`, `filter_protected_artifacts`, `scan_all_installers`
-and `safe_remove`.
+and `mole_delete` (trash mode; never `safe_remove`, which deletes permanently).
 
 **No cleaning policy may live in dig.** Target lists, search paths, exclusion
 rules and the deletion routine are Mole's, so dig finds and removes exactly what
