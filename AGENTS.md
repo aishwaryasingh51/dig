@@ -45,6 +45,8 @@ silent. Run it by hand any time with `./.claude/hooks/check-docs.sh`.
 
 It fires **once per HEAD commit** (tracked in `.git/dig-docs-checked`), so a
 change that genuinely needs no doc update will not trap you in a loop.
+The uncommitted-drift warning likewise fires once per HEAD and per dirty-Swift-file set
+(tracked in `.git/dig-docs-checked-dirty`).
 
 ### What the check cannot do
 

@@ -10,8 +10,9 @@
 #      entirely: once the work was committed the tree was clean, so the check
 #      passed and the docs silently rotted for several milestones.
 #
-# Fires at most once per HEAD commit, recorded in .git/dig-docs-checked. Without
-# that, a Stop hook that blocks on a condition the model may legitimately decide
+# Fires at most once per HEAD commit, recorded in .git/dig-docs-checked. The
+# uncommitted warning fires once per HEAD plus dirty-Swift-file set, recorded in
+# .git/dig-docs-checked-dirty. Without that, a Stop hook that blocks on a condition the model may legitimately decide
 # not to act on would loop forever.
 #
 # Runnable by hand too:  ./.claude/hooks/check-docs.sh
@@ -46,10 +47,15 @@ if [ "$swift_dirty" -gt 0 ]; then
         docs_dirty=$((docs_dirty + n))
     done
     if [ "$docs_dirty" -eq 0 ]; then
-        files=$(git status --porcelain -- '*.swift' | awk '{print $NF}' | head -8 | tr '\n' ' ')
-        emit "$swift_dirty Swift file(s) are modified but no documentation is: ${files}
+        dirty_state="$(git rev-parse --git-dir)/dig-docs-checked-dirty"
+        dirty_key=$( { git rev-parse HEAD 2>/dev/null; git status --porcelain -- '*.swift' | awk '{print $NF}' | sort; } | shasum | awk '{print $1}')
+        if [ "$(cat "$dirty_state" 2>/dev/null)" != "$dirty_key" ]; then
+            printf '%s' "$dirty_key" > "$dirty_state"
+            files=$(git status --porcelain -- '*.swift' | awk '{print $NF}' | head -8 | tr '\n' ' ')
+            emit "$swift_dirty Swift file(s) are modified but no documentation is: ${files}
 $guidance" "Docs check: $swift_dirty Swift file(s) changed, no docs touched."
-        exit 0
+            exit 0
+        fi
     fi
 fi
 
