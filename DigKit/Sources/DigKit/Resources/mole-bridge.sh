@@ -19,7 +19,9 @@
 #   mole-bridge.sh <libexec> targets
 #   mole-bridge.sh <libexec> purge-scan
 #   mole-bridge.sh <libexec> installer-scan
-#   mole-bridge.sh <libexec> remove <permanent|trash>   # paths on stdin, NUL-separated; via mole_delete
+#   mole-bridge.sh <libexec> remove <permanent|trash> <purge|installer>
+#       paths on stdin, NUL-separated; via mole_delete. Records out, NUL-terminated:
+#       ok|gone|fail|protected\t<path>   or   refused\t<reason>\t<path>
 #
 # Scan output is one record per NUL: <size-kb>\t<path>\0. NUL, not newline,
 # because a path may contain a newline, and Mole 1.71's installer scan already
@@ -183,17 +185,35 @@ installer-scan)
     # and drops into the interactive selector. Its guard is MOLE_TEST_MODE —
     # note that purge.sh uses MOLE_SKIP_MAIN for the same job, so the two are
     # not interchangeable.
+    # installer.sh is a command script, not a library: sourcing it would run main()
+    # and drop into the interactive selector. Its guard is MOLE_TEST_MODE (purge.sh
+    # uses MOLE_SKIP_MAIN for the same job, so the two are not interchangeable).
+    # Sourced at top level, not in a function: its `declare -a` arrays would
+    # otherwise be local to the function. Sourcing also turns on `set -e` and
+    # replaces the EXIT trap with its own, which would skip Mole's cleanup_temp_files
+    # and leak a mole.registry.<pid> per call; put dig's trap, and dig's error
+    # handling, back.
     export MOLE_TEST_MODE=1
-    source "$LIBEXEC/bin/installer.sh" >/dev/null 2>&1
+    source "$LIBEXEC/bin/installer.sh" >/dev/null 2>&1 || { echo "the installer search could not be loaded" >&2; exit 3; }
+    set +e
+    trap dig_cleanup EXIT
 
     declare -F scan_all_installers >/dev/null 2>&1 || {
-        echo "scan_all_installers unavailable" >&2
+        echo "the installer search is not available" >&2
         exit 3
     }
     # Mole 1.71+ prints NUL-separated paths. (Reading them as lines with
     # `grep -v '^$'` returned nothing, and under pipefail grep's "no match"
-    # exit failed the whole scan.)
-    scan_all_installers 2>/dev/null | sort -zu | emit_with_sizes
+    # exit failed the whole scan.) Its stderr is kept: a failed scan must fail
+    # with a reason, never read as "nothing found".
+    errors=$(mktemp "${TMPDIR:-/tmp}/dig-installer.XXXXXX")
+    DIG_TEMP_FILES+=("$errors")
+    scan_all_installers 2>"$errors" | sort -zu | emit_with_sizes
+    scan_rc=${PIPESTATUS[0]}
+    if [ "$scan_rc" -ne 0 ]; then
+        echo "could not search for installers (exit $scan_rc): $(tail -n 1 "$errors" 2>/dev/null)" >&2
+        exit 6
+    fi
     ;;
 
 scan-paths)
@@ -205,8 +225,11 @@ scan-paths)
             for p in "${PURGE_SEARCH_PATHS[@]}"; do contract_home "$p"; done
             ;;
         installers)
+            # As in installer-scan: installer.sh replaces the EXIT trap and turns on set -e.
             export MOLE_TEST_MODE=1
-            source "$LIBEXEC/bin/installer.sh" >/dev/null 2>&1
+            source "$LIBEXEC/bin/installer.sh" >/dev/null 2>&1 || { echo "the installer search could not be loaded" >&2; exit 3; }
+            set +e
+            trap dig_cleanup EXIT
             for p in "${INSTALLER_SCAN_PATHS[@]}"; do contract_home "$p"; done
             ;;
         *) echo "scan-paths needs purge or installers" >&2; exit 2 ;;
@@ -337,6 +360,14 @@ remove)
         trash|permanent) ;;
         *) echo "invalid mode: $mode" >&2; exit 2 ;;
     esac
+    # What is being removed decides which of Mole's pre-delete checks apply.
+    # Explicit, never inferred from the path: guessing wrong would either skip
+    # the in-use check for a build folder or apply it to a disk image.
+    kind="${4:-}"
+    case "$kind" in
+        purge|installer) ;;
+        *) echo "remove needs purge or installer" >&2; exit 2 ;;
+    esac
     export MOLE_DELETE_MODE="$mode"
 
     # Mole's mole_delete validates the path, records the deletion in its
@@ -352,12 +383,36 @@ remove)
     # a path may contain a newline.
     export MOLE_CURRENT_COMMAND=purge
     load_mole_whitelist "$HOME" >/dev/null 2>&1 || { echo "could not read your protected caches" >&2; exit 5; }
+
+    # A build folder is re-checked just before it goes, with the function Mole's
+    # own purge calls at that point (is_protected_purge_artifact): a process
+    # holding it open, a LaunchAgent that references it, authored content, and
+    # the per-target guards. The scan was a while ago and the project may have
+    # come back to life. Not applied to installers: Mole's installer removal
+    # has no such check. Mole's scan-time identity binding and its "recently
+    # modified" hint need state from the scan process and are not reproduced.
+    # Verdict, as Mole reads it: 0 protected (reason in PURGE_PROTECTION_REASON,
+    # or PURGE_PROTECTION_UNVERIFIED when the probe could not finish), 1 clear,
+    # above 128 interrupted.
+    load_purge_config >/dev/null 2>&1 || true
     while IFS= read -r -d '' path; do
         [ -n "$path" ] || continue
-        if [ ! -e "$path" ] && [ ! -L "$path" ]; then
+        protection_rc=1
+        if [ "$kind" = purge ] && { [ -e "$path" ] || [ -L "$path" ]; }; then
+            protection_rc=0
+            is_protected_purge_artifact "$path" >/dev/null 2>&1 || protection_rc=$?
+        fi
+        if [ "$protection_rc" -gt 128 ]; then
+            echo "the removal was interrupted" >&2
+            exit 130
+        elif [ ! -e "$path" ] && [ ! -L "$path" ]; then
             printf 'gone\t%s\0' "$path"
         elif purge_whitelisted "$path"; then
             printf 'protected\t%s\0' "$path"
+        elif [ "$protection_rc" -eq 0 ]; then
+            reason="${PURGE_PROTECTION_REASON:-protected}"
+            [ "${PURGE_PROTECTION_UNVERIFIED:-false}" = true ] && reason=unverified
+            printf 'refused\t%s\t%s\0' "$reason" "$path"
         elif mole_delete "$path" false 2>/dev/null && [ ! -e "$path" ] && [ ! -L "$path" ]; then
             printf 'ok\t%s\0' "$path"
         else
@@ -408,7 +463,7 @@ uninstall-plan|uninstall-run)
     # for itself; put dig's trap back.
     source "$LIBEXEC/bin/uninstall.sh" >/dev/null 2>&1 || { echo "the uninstaller could not be loaded" >&2; exit 3; }
     trap dig_cleanup EXIT
-    declare -F batch_uninstall_applications >/dev/null 2>&1 || { echo "batch_uninstall_applications unavailable" >&2; exit 3; }
+    declare -F batch_uninstall_applications >/dev/null 2>&1 || { echo "the uninstaller is not available" >&2; exit 3; }
 
     # Records go to fd 3; Mole's own terminal output is discarded and its
     # errors stay on stderr.
@@ -612,7 +667,7 @@ slim-scan|slim-run)
         || { echo "the slimmer could not be loaded" >&2; exit 3; }
     unset MOLE_TEST_MODE
     trap 'cleanup >/dev/null 2>&1; dig_cleanup' EXIT
-    declare -F slim_one_app >/dev/null 2>&1 || { echo "slim_one_app unavailable" >&2; exit 3; }
+    declare -F slim_one_app >/dev/null 2>&1 || { echo "the slimmer is not available" >&2; exit 3; }
 
     exec 3>&1 1>/dev/null
     rc=0

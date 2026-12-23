@@ -41,6 +41,13 @@ public struct MoleScanner: Sendable {
             case .installers: "installer-scan"
             }
         }
+
+        var removalKind: String {
+            switch self {
+            case .artifacts: "purge"
+            case .installers: "installer"
+            }
+        }
     }
 
     /// How Mole should remove things. Trash is recoverable and is what dig uses.
@@ -191,6 +198,15 @@ public struct MoleScanner: Sendable {
     public struct RemovalOutcome: Sendable {
         public let removed: [ScanCandidate]
         public let failed: [ScanCandidate]
+        /// Items left alone on purpose, by path, with a plain-language reason
+        /// (a subset of `failed`). Absent for an item that simply failed.
+        public let refusals: [String: String]
+
+        public init(removed: [ScanCandidate], failed: [ScanCandidate], refusals: [String: String] = [:]) {
+            self.removed = removed
+            self.failed = failed
+            self.refusals = refusals
+        }
 
         public var removedBytes: Int { removed.reduce(0) { $0 + $1.bytes } }
         public var allSucceeded: Bool { failed.isEmpty }
@@ -200,25 +216,52 @@ public struct MoleScanner: Sendable {
     /// Mole's deletions log and, in trash mode, moves to the Trash — refusing
     /// a permanent delete if the Trash is unavailable. Not `safe_remove`: that
     /// ends in `rm -rf` and ignores `MOLE_DELETE_MODE` entirely.
+    ///
+    /// `kind` is explicit because the checks differ: build folders (`.artifacts`)
+    /// get Mole's pre-delete protection (in use, LaunchAgent, authored content)
+    /// and are refused with a reason when Mole would refuse; installer files do
+    /// not, as Mole applies none to them.
     public func remove(
         _ candidates: [ScanCandidate],
-        mode: RemovalMode = .trash
+        mode: RemovalMode = .trash,
+        kind: Kind
     ) async throws -> RemovalOutcome {
         guard !candidates.isEmpty else { return RemovalOutcome(removed: [], failed: []) }
 
         let stdin = candidates.map(\.path).joined(separator: "\0") + "\0"
-        let output = try await records("remove", mode.rawValue, stdin: stdin)
+        let output = try await records("remove", mode.rawValue, kind.removalKind, stdin: stdin)
 
         var succeeded: Set<String> = []
+        var refusals: [String: String] = [:]
         for line in output {
             let parts = line.split(separator: "\t", maxSplits: 1)
-            guard parts.count == 2, parts[0] == "ok" else { continue }
-            succeeded.insert(String(parts[1]))
+            guard parts.count == 2 else { continue }
+            switch parts[0] {
+            case "ok":
+                succeeded.insert(String(parts[1]))
+            case "refused":
+                let detail = parts[1].split(separator: "\t", maxSplits: 1)
+                guard detail.count == 2 else { continue }
+                refusals[String(detail[1])] = Self.refusalText(code: String(detail[0]))
+            default:
+                continue
+            }
         }
         return RemovalOutcome(
             removed: candidates.filter { succeeded.contains($0.path) },
-            failed: candidates.filter { !succeeded.contains($0.path) }
+            failed: candidates.filter { !succeeded.contains($0.path) },
+            refusals: refusals
         )
+    }
+
+    /// Plain wording for the bridge's refusal codes (no mention of the CLI).
+    static func refusalText(code: String) -> String {
+        switch code {
+        case "in_use": "In use — stop whatever has it open, then scan again."
+        case "launch_agent": "A background item still points at it — unload it, then scan again."
+        case "unverified": "Couldn't be checked safely — scan again to review it."
+        default: "Protected — it looks like it holds work that isn't a build product."
+        }
     }
 
     // MARK: - Bridge

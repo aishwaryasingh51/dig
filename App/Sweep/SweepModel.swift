@@ -166,7 +166,7 @@ final class SweepModel {
         do {
             // Trash mode: Mole's mole_delete validates and logs the removal, and
             // the bridge refuses whatever Mole's whitelist protects.
-            let outcome = try await scanner.remove(batch, mode: .trash)
+            let outcome = try await scanner.remove(batch, mode: .trash, kind: kind == .artifacts ? .artifacts : .installers)
             found.removeAll { candidate in
                 outcome.removed.contains { $0.path == candidate.path }
             }

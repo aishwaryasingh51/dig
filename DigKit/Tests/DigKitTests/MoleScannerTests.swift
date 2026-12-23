@@ -129,7 +129,7 @@ struct MoleScannerTests {
 
     @Test("removing nothing is a no-op that does not invoke Mole")
     func emptyRemoval() async throws {
-        let outcome = try await scanner.remove([])
+        let outcome = try await scanner.remove([], kind: .artifacts)
         #expect(outcome.allSucceeded)
         #expect(outcome.removed.isEmpty)
         #expect(outcome.removedBytes == 0)
@@ -146,8 +146,11 @@ struct MoleScannerTests {
         let root = FileManager.default.temporaryDirectory
             .appending(path: "dig-molescan-\(UUID().uuidString)")
         let trash = root.appending(path: "Trash")
-        let victim = root.appending(path: "proj/node_modules")
+        // A Cargo target folder: unlike node_modules (which Mole keeps unless it
+        // can prove nothing was edited), it is plainly a build product.
+        let victim = root.appending(path: "proj/target")
         try FileManager.default.createDirectory(at: victim, withIntermediateDirectories: true)
+        try Data("[package]\n".utf8).write(to: root.appending(path: "proj/Cargo.toml"))
         try Data(repeating: 7, count: 4_096).write(to: victim.appending(path: "blob.bin"))
         defer { try? FileManager.default.removeItem(at: root) }
 
@@ -159,17 +162,120 @@ struct MoleScannerTests {
             environment: ["MOLE_TEST_MODE": "1", "MOLE_TEST_TRASH_DIR": trash.path(percentEncoded: false)]
         )
         let candidate = ScanCandidate(
-            path: victim.path(percentEncoded: false), name: "node_modules",
+            path: victim.path(percentEncoded: false), name: "target",
             container: "proj", kind: "build artifact", bytes: 4_096, modified: Date()
         )
 
-        let outcome = try await scanner.remove([candidate])
+        let outcome = try await scanner.remove([candidate], kind: .artifacts)
 
         #expect(outcome.allSucceeded, "Mole refused: \(outcome.failed.map(\.path))")
         #expect(!FileManager.default.fileExists(atPath: candidate.path))
         let landed = (try? FileManager.default.contentsOfDirectory(atPath: trash.path(percentEncoded: false))) ?? []
-        #expect(landed.contains { $0.hasPrefix("node_modules") },
+        #expect(landed.contains { $0.hasPrefix("target") },
                 "gone but not in the Trash — it was deleted permanently")
+    }
+
+    // MARK: - Pre-delete protection (Mole's is_protected_purge_artifact)
+
+    private struct RemovalSandbox {
+        let root: URL
+        let trash: URL
+        let scanner: MoleScanner
+
+        init() throws {
+            let source = try #require(MoleLocator().locate())
+            root = FileManager.default.temporaryDirectory.appending(path: "dig-rm-\(UUID().uuidString)")
+            trash = root.appending(path: "Trash")
+            try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+            scanner = MoleScanner(
+                executable: source.executable,
+                home: root,
+                environment: ["MOLE_TEST_MODE": "1", "MOLE_TEST_TRASH_DIR": trash.path(percentEncoded: false)]
+            )
+        }
+
+        func candidate(_ url: URL, kind: String = "build artifact") -> ScanCandidate {
+            ScanCandidate(
+                path: url.path(percentEncoded: false), name: url.lastPathComponent,
+                container: "proj", kind: kind, bytes: 4_096, modified: Date()
+            )
+        }
+
+        var trashed: [String] {
+            (try? FileManager.default.contentsOfDirectory(atPath: trash.path(percentEncoded: false))) ?? []
+        }
+    }
+
+    /// Mole re-checks a build folder just before deleting it, because the scan
+    /// may be minutes old. dig runs the same check and reports why it said no.
+    @Test("a build folder something has open is refused at removal, with a reason")
+    func inUseArtifactIsRefused() async throws {
+        let box = try RemovalSandbox()
+        defer { try? FileManager.default.removeItem(at: box.root) }
+        let target = box.root.appending(path: "proj/target")
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        try Data("[package]\n".utf8).write(to: box.root.appending(path: "proj/Cargo.toml"))
+        try Data(repeating: 1, count: 4_096).write(to: target.appending(path: "blob.bin"))
+
+        // A process whose working directory is inside the folder: in use.
+        let holder = Foundation.Process()
+        holder.executableURL = URL(filePath: "/bin/sh")
+        holder.arguments = ["-c", "cd \"$1\" && exec sleep 60", "sh", target.path(percentEncoded: false)]
+        try holder.run()
+        defer { holder.terminate() }
+        try await Task.sleep(for: .milliseconds(500))
+
+        let item = box.candidate(target)
+        let outcome = try await box.scanner.remove([item], kind: .artifacts)
+
+        #expect(outcome.removed.isEmpty)
+        #expect(outcome.failed.map(\.path) == [item.path])
+        #expect(outcome.refusals[item.path]?.hasPrefix("In use") == true, "got \(outcome.refusals)")
+        #expect(FileManager.default.fileExists(atPath: item.path), "an in-use folder was removed")
+        #expect(box.trashed.isEmpty)
+    }
+
+    @Test("an unproven node_modules folder is refused at removal")
+    func authoredLookingArtifactIsRefused() async throws {
+        let box = try RemovalSandbox()
+        defer { try? FileManager.default.removeItem(at: box.root) }
+        let modules = box.root.appending(path: "proj/node_modules")
+        try FileManager.default.createDirectory(at: modules, withIntermediateDirectories: true)
+        try Data(repeating: 2, count: 4_096).write(to: modules.appending(path: "mine.js"))
+
+        let item = box.candidate(modules)
+        let outcome = try await box.scanner.remove([item], kind: .artifacts)
+
+        #expect(outcome.failed.map(\.path) == [item.path])
+        #expect(outcome.refusals[item.path] != nil, "refused, but with no reason")
+        #expect(FileManager.default.fileExists(atPath: item.path))
+        #expect(box.trashed.isEmpty)
+    }
+
+    /// Mole applies no such check to installers, so dig must not either
+    /// (invariant 6): an installer is removed whatever kind of folder holds it.
+    @Test("an installer is removed without the build-folder check")
+    func installerSkipsArtifactCheck() async throws {
+        let box = try RemovalSandbox()
+        defer { try? FileManager.default.removeItem(at: box.root) }
+        let installer = box.root.appending(path: "Downloads/App.dmg")
+        try FileManager.default.createDirectory(at: installer.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(repeating: 3, count: 4_096).write(to: installer)
+
+        let item = box.candidate(installer, kind: "installer")
+        let outcome = try await box.scanner.remove([item], kind: .installers)
+
+        #expect(outcome.allSucceeded, "refused: \(outcome.refusals)")
+        #expect(box.trashed.contains { $0.hasPrefix("App") })
+    }
+
+    @Test("the bridge insists on being told what it is removing")
+    func removalNeedsAKind() async throws {
+        let box = try RemovalSandbox()
+        defer { try? FileManager.default.removeItem(at: box.root) }
+        await #expect(throws: (any Error).self) {
+            try await box.scanner.bridge("remove", "trash", stdin: "/nonexistent\0")
+        }
     }
 
     @Test("the bridge never removes through safe_remove, which ignores trash mode")
@@ -200,6 +306,27 @@ struct MoleScannerTests {
             .scan(.installers).map(\.path)
 
         #expect(Set(found) == [odd.path(percentEncoded: false), plain.path(percentEncoded: false)])
+    }
+
+    /// installer.sh replaces the EXIT trap when sourced; without dig's trap put
+    /// back, Mole's cleanup_temp_files never ran and a registry file leaked per call.
+    @Test("an installer scan leaves no temporary files behind")
+    func installerScanCleansUp() async throws {
+        let source = try #require(MoleLocator().locate())
+        let home = FileManager.default.temporaryDirectory.appending(path: "dig-leak-\(UUID().uuidString)")
+        let tmp = home.appending(path: "tmp")
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: home.appending(path: "Downloads"), withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 8_192).write(to: home.appending(path: "Downloads/A.dmg"))
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        let scanner = MoleScanner(executable: source.executable, home: home,
+                                  environment: ["TMPDIR": tmp.path(percentEncoded: false) + "/"])
+        let found = try await scanner.scan(.installers)
+
+        #expect(found.count == 1)
+        let left = (try? FileManager.default.contentsOfDirectory(atPath: tmp.path(percentEncoded: false))) ?? []
+        #expect(left.isEmpty, "left behind: \(left)")
     }
 
     /// The Sweep screens tell the user where Mole looks. That list must be
@@ -326,7 +453,7 @@ struct MoleScannerTests {
 
         let forced = ScanCandidate(path: artifact.path(percentEncoded: false), name: "node_modules",
                                    container: "app", kind: "build artifact", bytes: 65_536, modified: Date())
-        let outcome = try await scanner.remove([forced])
+        let outcome = try await scanner.remove([forced], kind: .artifacts)
         #expect(outcome.removed.isEmpty)
         #expect(FileManager.default.fileExists(atPath: artifact.path(percentEncoded: false)))
     }
@@ -338,7 +465,7 @@ struct MoleScannerTests {
                                   container: "x", kind: "build artifact", bytes: 1, modified: Date())
         let home = try purgeHome()
         defer { try? FileManager.default.removeItem(at: home) }
-        let outcome = try await MoleScanner(executable: source.executable, home: home).remove([ghost])
+        let outcome = try await MoleScanner(executable: source.executable, home: home).remove([ghost], kind: .artifacts)
         #expect(outcome.removed.isEmpty)
         #expect(outcome.failed.count == 1)
     }

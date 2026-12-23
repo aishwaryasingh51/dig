@@ -282,6 +282,17 @@ rule), and refuses protected paths at removal. A path already gone is reported
 **fails the scan** — never "nothing found", never the unfiltered list.
 Records from the bridge are decoded as strict UTF-8; an invalid one is dropped.
 
+**Purge removals get Mole's own pre-delete check.** Mole's purge, just before
+it deletes, calls `is_protected_purge_artifact` (a process holding the folder
+open, a LaunchAgent referencing it, authored content, the per-target guards).
+The bridge's `remove <mode> <purge|installer>` calls that same function for
+`purge` items and answers `refused\t<reason>\t<path>`, which `MoleScanner.remove`
+surfaces as `RemovalOutcome.refusals`. The kind is an explicit argument, never
+guessed from the path, and **installers get no such check** because Mole applies
+none to them. Not reproduced, since both need state from the scan process:
+Mole's scan-identity binding and its "recently modified" hint. Re-check the
+function's contract on every Mole update.
+
 `mo clean` itself deletes **permanently** — cache paths never go through
 `mole_delete`. dig cannot change that and must say so before a clean.
 
@@ -423,7 +434,12 @@ bring it back. Administrator access goes through `AdminAccess`.
   the whole scan. Never put `grep` in a bridge pipeline that may legitimately
   be empty.
 - **The bridge must call Mole's `cleanup_temp_files` on exit** — the dispatcher
-  normally does; without it every call leaked a `mole.registry.<pid>`.
+  normally does; without it every call leaked a `mole.registry.<pid>`. Sourcing `bin/installer.sh` (like
+  `uninstall.sh`) replaces the EXIT trap and turns on `set -e`, so the bridge puts
+  `trap dig_cleanup EXIT` and `set +e` back right after, at top level (a
+  function would make its `declare -a` arrays local). `installerScanCleansUp`
+  fails without it. A failed `scan_all_installers` fails the scan with its
+  stderr; it is never "nothing found".
 - **`get_dir_size_kb` is directory-only** and returns 0 for a regular file, which
   matters because installers are files. The bridge falls back to `du`.
 - **`URL.path(percentEncoded:)` appends a trailing slash for directory URLs**

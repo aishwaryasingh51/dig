@@ -206,6 +206,8 @@ meaning is worse than none.
 - ✅ `mole-bridge.sh` — sources Mole's libs, calls its own scan/remove functions 🔬
 - ✅ `MoleScanner` — no cleaning policy in dig; all of it inherited from Mole
 - ✅ Removal via Mole's `mole_delete` with `MOLE_DELETE_MODE=trash` (was `safe_remove`, which deleted permanently — fixed)
+- ✅ Purge removals re-checked with Mole's `is_protected_purge_artifact` (in use, LaunchAgent, authored content) and refused with a reason; installers unchecked, as in Mole. Not reproduced: scan-identity binding, "recently modified" hint (2026-12-23) 🔬
+- ✅ Uninstall exit 10 (a removal step fails) covered by `partialFailureIsReported`; installer scan failures now fail with Mole's stderr, and its EXIT trap is restored (2026-12-23)
 - ✅ Shared `SweepView`; nothing selected by default
 - ✅ Test parses `MOLE_PURGE_TARGETS` from Mole's source and fails on divergence
 - ⚠️ Superseded a Swift reimplementation that diverged badly — see findings
