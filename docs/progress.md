@@ -25,7 +25,7 @@ Last updated: 2026-12-23 · macOS 27.2.1 · Mole CLI 1.78.0 (tested series: 1.78
 | | |
 |---|---|
 | Build | ✅ `BUILD SUCCEEDED`, arm64, macOS 26.0 target |
-| Tests | ✅ 190 passing in 26 suites, plus 25 opt-in live tests in 4 suites — on Mole 1.78 |
+| Tests | ✅ 194 passing in 26 suites, plus 25 opt-in live tests in 4 suites — on Mole 1.78 |
 | Sections shipped | **9 of 9** — every sidebar item works (Maintenance section added) |
 | App icon | ✅ diagonal copper hand trowel over a cleared-space glass arc, Liquid Glass `.icon` with vector SVG layers |
 
