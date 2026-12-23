@@ -208,5 +208,31 @@ struct CleanListParserTests {
         #expect(list.totalBytes > 0)
         #expect(list.allCandidates.allSatisfy { $0.sizeText == nil || $0.bytes > 0 || $0.sizeText == "0B" })
     }
-}
 
+    @Test("a path containing '  # ' with no annotation stays whole")
+    func hashInsidePathWithoutAnnotation() {
+        let text = "=== A ===\n/Users/me/Library/Caches/My  # Notes\n/Users/me/Library/Caches/Other  # 12KB\n"
+        let c = CleanListParser.parse(text).allCandidates
+        #expect(c.count == 2)
+        #expect(c[0].path == "/Users/me/Library/Caches/My  # Notes")
+        #expect(c[0].sizeText == nil)
+        #expect(c[1].path == "/Users/me/Library/Caches/Other")
+        #expect(c[1].sizeText == "12KB")
+    }
+
+    @Test("a path containing '  # ' keeps its text when a real annotation follows")
+    func hashInsidePathWithAnnotation() {
+        let text = "=== A ===\n/Users/me/Caches/A  # B  # 1.5GB, 3 items\n"
+        let list = CleanListParser.parse(text)
+        #expect(list.allCandidates.first?.path == "/Users/me/Caches/A  # B")
+        #expect(list.allCandidates.first?.itemCount == 3)
+    }
+
+    @Test("an ambiguous line is dropped, not guessed")
+    func ambiguousLineDropped() {
+        let text = "=== A ===\n/Users/me/X  # 5MB, counted under /Users/me/Y  # 3MB\n"
+        let list = CleanListParser.parse(text)
+        #expect(list.allCandidates.isEmpty)
+        #expect(list.malformedLines.count == 1)
+    }
+}

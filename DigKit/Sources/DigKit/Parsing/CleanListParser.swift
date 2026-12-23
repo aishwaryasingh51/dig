@@ -32,7 +32,7 @@ import Foundation
 /// incomplete rather than silently under-reporting.
 public enum CleanListParser {
     /// Separator between a path and its size annotation: two spaces, then `#`.
-    /// Matched from the end, because paths may themselves contain `#`.
+    /// Only splits where a real annotation follows (see ``splitSize(_:)``).
     private static let sizeSeparator = "  # "
 
     public static func parse(_ text: String) -> CleanList {
@@ -83,8 +83,7 @@ public enum CleanListParser {
                 continue
             }
 
-            let (path, annotation) = splitSize(line)
-            guard !path.isEmpty else {
+            guard let (path, annotation) = splitSize(line), !path.isEmpty else {
                 malformed.append(line)
                 continue
             }
@@ -131,14 +130,41 @@ public enum CleanListParser {
         return (size, items, coveredBy)
     }
 
-    /// Splits a candidate line into its path and optional size annotation,
-    /// searching backwards so a `#` inside the path itself is preserved.
-    private static func splitSize(_ line: String) -> (path: String, size: String?) {
-        guard let sep = line.range(of: sizeSeparator, options: .backwards) else {
-            return (line.trimmingCharacters(in: .whitespaces), nil)
+    /// What a genuine annotation looks like: a size (or `size unknown`), then
+    /// optionally `, N items` and `, counted under <ancestor>`.
+    private static let annotationShape = try! NSRegularExpression(
+        pattern: #"^(size unknown|[0-9]+(\.[0-9]+)?\s?[KMGTP]?i?B)(, [0-9]+ items)?(, counted under /.+)?$"#
+    )
+
+    private static func looksLikeAnnotation(_ text: String) -> Bool {
+        let range = NSRange(text.startIndex..., in: text)
+        return annotationShape.firstMatch(in: text, range: range) != nil
+    }
+
+    /// Splits a candidate line into its path and optional size annotation.
+    ///
+    /// Only a separator followed by a *real* annotation splits the line, so a
+    /// path that itself contains `  # ` and has no annotation stays whole.
+    /// Returns nil when two separators both look like annotations: the split is
+    /// ambiguous, and the line is dropped rather than guessed (invariant 4).
+    private static func splitSize(_ line: String) -> (path: String, size: String?)? {
+        var valid: [Range<String.Index>] = []
+        var from = line.startIndex
+        while let sep = line.range(of: sizeSeparator, range: from..<line.endIndex) {
+            let tail = line[sep.upperBound...].trimmingCharacters(in: .whitespaces)
+            if looksLikeAnnotation(tail) { valid.append(sep) }
+            from = line.index(after: sep.lowerBound)
         }
-        let path = String(line[..<sep.lowerBound]).trimmingCharacters(in: .whitespaces)
-        let size = String(line[sep.upperBound...]).trimmingCharacters(in: .whitespaces)
-        return (path, size.isEmpty ? nil : size)
+        switch valid.count {
+        case 0:
+            return (line.trimmingCharacters(in: .whitespaces), nil)
+        case 1:
+            let sep = valid[0]
+            let path = String(line[..<sep.lowerBound]).trimmingCharacters(in: .whitespaces)
+            let size = String(line[sep.upperBound...]).trimmingCharacters(in: .whitespaces)
+            return (path, size)
+        default:
+            return nil
+        }
     }
 }
