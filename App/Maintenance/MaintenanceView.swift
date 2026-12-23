@@ -95,7 +95,7 @@ struct MaintenanceView: View {
                             Button("Turn Off…") { touchIDRequest = false }
                         }
                     }
-                    .disabled(model.touchID.isLoading || model.working != nil)
+                    .disabled(model.touchID.isLoading || !model.canChange)
                 }
             }
             if let notice = model.notice(for: .touchID) { NoticeRow(notice: notice) }
@@ -156,7 +156,7 @@ struct MaintenanceView: View {
                         Spacer()
                         Button("Update") { model.installUpdate() }
                             .buttonStyle(.borderedProminent)
-                            .disabled(model.working != nil || update.pinned)
+                            .disabled(!model.canChange || update.pinned)
                     }
                 }
             default:
@@ -251,7 +251,7 @@ struct MaintenanceView: View {
                 if !apps.isEmpty {
                     Button("Slim…") { confirmingSlim = true }
                         .buttonStyle(.borderedProminent)
-                        .disabled(model.selectedSlimApps.isEmpty || model.working != nil)
+                        .disabled(model.selectedSlimApps.isEmpty || !model.canChange)
                 }
             }
         }

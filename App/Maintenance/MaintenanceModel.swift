@@ -151,6 +151,10 @@ final class MaintenanceModel {
 
     var isCheckingSlim: Bool { slim.isLoading }
 
+    /// Whether a change may start. Checked before anyone is asked for
+    /// administrator access, so nobody authenticates for a task that cannot run.
+    var canChange: Bool { working == nil && gate.isAvailable(to: .mole) }
+
     func checkSlim() {
         slimTask?.cancel()
         slim = .loading
