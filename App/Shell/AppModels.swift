@@ -2,6 +2,14 @@ import Foundation
 import Observation
 import DigKit
 
+/// What launch-time recovery of the protected list found, for the person to read.
+struct RecoveryNotice: Equatable {
+    /// True when the list could not be fully put back; Clean stays locked until
+    /// the person has seen the notice.
+    let isFailure: Bool
+    let text: String
+}
+
 /// Every section's model, created once for the life of the window.
 ///
 /// `RootView` swaps its detail view whenever the sidebar selection changes, so
@@ -36,7 +44,16 @@ final class AppModels {
     private(set) var cliVersion: String?
     var isUntestedVersion: Bool { cliVersion.map { !MoleCompatibility.isTested($0) } ?? false }
 
-    init(client: MoleClient, status: MenuBarMonitor) {
+    /// Shown at the top of the window until dismissed.
+    private(set) var recovery: RecoveryNotice?
+
+    func dismissRecovery() {
+        recovery = nil
+        clean.isBlockedByRecovery = false
+    }
+
+    init(client: MoleClient, status: MenuBarMonitor, recovery: RecoveryNotice? = nil) {
+        self.recovery = recovery
         self.client = client
         self.status = status
         clean = CleanReviewModel(client: client, gate: gate)
@@ -47,6 +64,7 @@ final class AppModels {
         optimize = OptimizeModel(client: client, gate: gate)
         history = HistoryModel(client: client)
         maintenance = MaintenanceModel(client: client, gate: gate)
+        clean.isBlockedByRecovery = recovery?.isFailure == true
         Task { [weak self] in
             self?.cliVersion = try? await client.version()
         }

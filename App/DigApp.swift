@@ -73,7 +73,7 @@ final class RuntimeState {
     private(set) var models: AppModels?
     private(set) var source: MoleLocator.Source?
     /// Set when a previous run died mid-clean and dig put the whitelist back.
-    private(set) var recoveryNotice: String?
+    private(set) var recoveryNotice: RecoveryNotice?
     let menuBar = MenuBarMonitor()
 
     func resolve() {
@@ -89,7 +89,7 @@ final class RuntimeState {
         source = located
         let client = MoleClient(executable: located.executable)
         self.client = client
-        self.models = AppModels(client: client, status: menuBar)
+        self.models = AppModels(client: client, status: menuBar, recovery: recoveryNotice)
         menuBar.start(client: client)
     }
 
@@ -99,12 +99,12 @@ final class RuntimeState {
             case .nothingToDo:
                 break
             case .restored:
-                recoveryNotice = "dig restored your list of protected caches after an interrupted cleanup."
+                recoveryNotice = RecoveryNotice(isFailure: false, text: "dig put your list of protected caches back after an interrupted cleanup.")
             case .strippedManagedBlock:
-                recoveryNotice = "dig removed leftover entries from your list of protected caches after an interrupted cleanup."
+                recoveryNotice = RecoveryNotice(isFailure: false, text: "dig removed leftover entries from your list of protected caches after an interrupted cleanup.")
             }
         } catch {
-            recoveryNotice = "dig could not fully restore your list of protected caches: \(error)"
+            recoveryNotice = RecoveryNotice(isFailure: true, text: "A cleanup was interrupted and dig could not fully put your list of protected caches back. Items you had chosen to keep may not be protected. Check your protected list before cleaning.")
         }
     }
 }

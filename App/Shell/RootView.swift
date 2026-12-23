@@ -90,6 +90,9 @@ struct RootView: View {
             detail
                 .frame(minWidth: 640, minHeight: 480)
                 .safeAreaInset(edge: .top, spacing: 0) {
+                    if let recovery = models.recovery {
+                        RecoveryBanner(recovery: recovery) { models.dismissRecovery() }
+                    }
                     if models.isUntestedVersion, let version = models.cliVersion {
                         UntestedVersionNotice(version: version)
                     }
@@ -157,6 +160,25 @@ private struct UntestedVersionNotice: View {
             title: "This cleanup engine (\(version)) hasn’t been tested with dig",
             message: "dig is tested with versions \(MoleCompatibility.testedSeries.map { $0 + ".x" }.joined(separator: ", ")). Review carefully before removing anything."
         )
+        .padding(.horizontal, DigMetrics.pagePadding)
+        .padding(.top, DigMetrics.spacing)
+    }
+}
+
+/// After a crash mid-clean, what dig did about the person's protected list.
+/// A failure blocks Clean until it is acknowledged.
+private struct RecoveryBanner: View {
+    let recovery: RecoveryNotice
+    let dismiss: () -> Void
+
+    var body: some View {
+        Notice(
+            kind: recovery.isFailure ? .warning : .info,
+            title: recovery.isFailure ? "Your protected list needs checking" : "Your protected list was restored",
+            message: recovery.text
+        ) {
+            Button(recovery.isFailure ? "I Understand" : "OK", action: dismiss)
+        }
         .padding(.horizontal, DigMetrics.pagePadding)
         .padding(.top, DigMetrics.spacing)
     }

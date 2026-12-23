@@ -57,6 +57,11 @@ final class CleanReviewModel {
     /// Paths the user unticked. These get whitelisted for the run.
     private(set) var protectedPaths: Set<String> = []
 
+    /// Set at launch when an interrupted clean left the protected list in an
+    /// unknown state; cleared once the person has read the warning. Without it
+    /// a clean could run against protections the person did not choose.
+    var isBlockedByRecovery = false
+
     private let client: MoleClient
     private let whitelist: WhitelistManager
     let gate: OperationGate
@@ -166,7 +171,7 @@ final class CleanReviewModel {
     var unreadableLineCount: Int { list?.malformedLines.count ?? 0 }
 
     var canClean: Bool {
-        if case .reviewing = phase { return selectedCount > 0 && gate.isAvailable(to: .clean) }
+        if case .reviewing = phase { return !isBlockedByRecovery && selectedCount > 0 && gate.isAvailable(to: .clean) }
         return false
     }
 
@@ -202,7 +207,7 @@ final class CleanReviewModel {
     /// Starts the clean under the operation gate, so it can be stopped from
     /// here or by quitting, and nothing else destructive runs alongside it.
     func clean() {
-        guard case .reviewing = phase else { return }
+        guard case .reviewing = phase, !isBlockedByRecovery else { return }
         // Checked again here, not only when the dialog opened: a confirmation
         // left open past the limit must not run against the old preview.
         if isPreviewStale {
