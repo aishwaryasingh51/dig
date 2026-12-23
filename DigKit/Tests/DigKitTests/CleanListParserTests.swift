@@ -26,7 +26,8 @@ struct CleanListParserTests {
     @Test("candidate count matches the CLI's own reported item count")
     func matchesCLIItemCount() throws {
         let list = try realPreview()
-        #expect(list.count == 132)
+        // The CLI counted the newline-split path as one item; dig drops both halves.
+        #expect(list.count == 131)
     }
 
     @Test("extracts the preview timestamp")
@@ -51,19 +52,20 @@ struct CleanListParserTests {
         let list = try realPreview()
         let noSize = list.allCandidates.filter { $0.sizeText == nil }
 
-        #expect(noSize.count == 1)
-        #expect(noSize.first?.path == "/Users/testuser/Library/Logs/mole")
-        #expect(noSize.first?.bytes == 0)
+        // The only unannotated line in this preview is the head of a
+        // newline-split path, which is dropped with its tail.
+        #expect(noSize.isEmpty)
+        #expect(!list.allCandidates.contains { $0.path.hasSuffix("/Logs/mole") })
     }
 
     /// Mole can split one logical entry across two lines when a path contains a
     /// newline; the orphaned tail (`,  # 0B`) is not a path and must not become
     /// a candidate.
-    @Test("drops the orphaned tail of a multi-line path")
+    @Test("drops both halves of a multi-line path")
     func malformedTail() throws {
         let list = try realPreview()
 
-        #expect(list.malformedLines == [",  # 0B"])
+        #expect(list.malformedLines == ["/Users/testuser/Library/Logs/mole", ",  # 0B"])
         #expect(list.allCandidates.allSatisfy { $0.path.hasPrefix("/") })
     }
 
@@ -136,6 +138,7 @@ struct CleanListParserTests {
         let list = CleanListParser.parse("""
         === Test ===
         /valid/path  # 1KB
+
         ,  # 0B
         garbage line
         relative/path  # 2KB
@@ -200,10 +203,10 @@ struct CleanListParserTests {
         let text = try Fixture.text("clean-list-1.71.txt")
         let list = CleanListParser.parse(text)
         let rows = text.split(separator: "\n").filter { $0.hasPrefix("/") }.count
-        #expect(list.count == rows)
-        // This real preview contains a path with a newline in it; its tail
-        // (",  # 0B") is the one line that cannot be read, by design.
-        #expect(list.malformedLines == [",  # 0B"])
+        // This real preview contains a path with a newline in it; both of its
+        // lines are dropped, by design, so one fewer row than lines.
+        #expect(list.count == rows - 1)
+        #expect(list.malformedLines == ["/Users/testuser/Library/Logs/mole", ",  # 0B"])
         #expect(list.categories.map(\.name) == ["User essentials", "App caches", "Developer tools"])
         #expect(list.totalBytes > 0)
         #expect(list.allCandidates.allSatisfy { $0.sizeText == nil || $0.bytes > 0 || $0.sizeText == "0B" })
@@ -234,5 +237,25 @@ struct CleanListParserTests {
         let list = CleanListParser.parse(text)
         #expect(list.allCandidates.isEmpty)
         #expect(list.malformedLines.count == 1)
+    }
+
+    @Test("a newline-split path drops both halves, and only those")
+    func newlineSplitPathDropsBothHalves() {
+        let list = CleanListParser.parse(
+            "=== A ===\n/Users/x/Library/Caches/before  # 1MB\n"
+            + "/Users/x/Library/Logs/mole\n,  # 0B\n"
+            + "/Users/x/Library/Caches/after  # 2MB\n"
+        )
+        #expect(list.allCandidates.map(\.path) == [
+            "/Users/x/Library/Caches/before", "/Users/x/Library/Caches/after",
+        ])
+        #expect(list.malformedLines == ["/Users/x/Library/Logs/mole", ",  # 0B"])
+    }
+
+    @Test("a stray non-path line after a blank or comment does not drop the candidate above")
+    func strayLineAfterGapKeepsCandidate() {
+        let list = CleanListParser.parse("/Users/x/a  # 1MB\n\n,  # 0B\n/Users/x/b  # 1MB\n")
+        #expect(list.allCandidates.count == 2)
+        #expect(list.malformedLines == [",  # 0B"])
     }
 }

@@ -191,7 +191,7 @@ struct CleanView: View {
         }
         if model.unreadableLineCount > 0 {
             let count = model.unreadableLineCount
-            lines.append("\(count == 1 ? "1 entry" : "\(count) entries") dig couldn’t read will be cleaned as usual.")
+            lines.append("\(count == 1 ? "1 item" : "\(count) items") with unusual names isn’t shown, and will be cleaned as usual.")
         }
         return lines.joined(separator: "\n\n")
     }
@@ -240,10 +240,10 @@ struct CleanView: View {
                 if model.unreadableLineCount > 0 {
                     let count = model.unreadableLineCount
                     Notice(kind: .warning,
-                           title: "\(count) \(count == 1 ? "entry" : "entries") couldn’t be read",
+                           title: count == 1 ? "1 item has an unusual name" : "\(count) items have unusual names",
                            message: count == 1
-                               ? "It isn’t listed here, and dig can’t protect it. Cleaning proceeds as it normally would for that item."
-                               : "They aren’t listed here, and dig can’t protect them. Cleaning proceeds as it normally would for those items.")
+                               ? "It isn’t shown here, so it can’t be kept. It’s cleaned the same way as everything else."
+                               : "They aren’t shown here, so they can’t be kept. They’re cleaned the same way as everything else.")
                 }
             }
             .padding(.horizontal, DigMetrics.pagePadding)

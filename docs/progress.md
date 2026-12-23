@@ -366,6 +366,7 @@ interface never names Mole. See AGENTS.md invariant 11 and design.md *Writing*.
 - ✅ **Verification loop:** `scripts/check.sh` runs every stage, prints a pass/fail table, uses local `build/DerivedData`, and discovers live suites from source.
 - ✅ **Round 3 polish & verification:** `OptimizeView` hard top scroll-edge plus `--dry-run` rewrite / `.userFacing` line sanitisation, `AnalyzeView` bounded ellipsis truncation on narrow treemap tiles, `CleanView` singular/plural grammar, `SettingsView` deduplicating `DeviceCapability.current.summary`; all 42 light+dark captures re-verified after the `DigApp` split-view self-heal.
 - ✅ **Round 4 safety fixes:** a new whitelist session recovers an unrestored one first and refuses (backup untouched) if it cannot; Clean stays locked until "Try Repair Again" succeeds, and the stopped screen no longer claims a restore; purge removal fails closed without Mole's in-use check; an interrupted removal keeps the items already trashed; `userFacing` matches `mo` only as a command and rewrites `MOLE_*`; Sweep shows per-item refusal reasons. 194 tests / 26 suites.
+- ✅ **Round 5 parser hardening:** a path with a newline in it (e.g. `Logs/mole⏎,`) reaches the clean list as two lines; the head is a different real path (Mole's own log folder), so `CleanListParser` now drops **both** halves (counted in `malformedLines`), and the Clean notice reads “N items have unusual names”.
 
 ## Release checklist (local daily use)
 

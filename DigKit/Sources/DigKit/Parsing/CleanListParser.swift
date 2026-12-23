@@ -10,8 +10,8 @@ import Foundation
 ///
 /// === User essentials ===
 /// /Users/me/Library/Caches/Dia  # 103.4MB
-/// /Users/me/Library/Logs/mole                 <- size annotation may be absent
-/// ,  # 0B                                     <- tail of a path with a newline
+/// /Users/me/Library/Logs/mole\n,  # 0B        <- one path with a newline in it,
+///                                             printed as two lines; BOTH are dropped
 /// ```
 ///
 /// ## Why unparseable lines are dropped rather than repaired
@@ -42,6 +42,10 @@ public enum CleanListParser {
 
         var currentName: String?
         var currentCandidates: [CleanCandidate] = []
+        // The raw text of the candidate line read immediately before this one,
+        // if any. A non-path line right after it is the tail of a path with a
+        // newline in it, which makes that candidate a *different* real path.
+        var previousCandidateLine: String?
 
         func closeCategory() {
             // Candidates can appear before any `=== header ===` — the CLI has no
@@ -59,6 +63,8 @@ public enum CleanListParser {
         for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
             let line = String(rawLine)
             let trimmed = line.trimmingCharacters(in: .whitespaces)
+            let precedingCandidate = previousCandidateLine
+            previousCandidateLine = nil
 
             if trimmed.isEmpty { continue }
 
@@ -79,6 +85,14 @@ public enum CleanListParser {
             // Only absolute paths are candidates. Anything else is the tail of a
             // multi-line path, or output dig does not understand.
             guard line.hasPrefix("/") else {
+                // Directly after a candidate, this is the tail of a path split
+                // by a newline, so the candidate above is only its head — a
+                // different real path. Drop both halves (invariant 4: this only
+                // ever drops more, so more is cleaned unprotected, never less).
+                if let head = precedingCandidate, !currentCandidates.isEmpty {
+                    currentCandidates.removeLast()
+                    malformed.append(head)
+                }
                 malformed.append(line)
                 continue
             }
@@ -88,6 +102,7 @@ public enum CleanListParser {
                 continue
             }
             let note = parseAnnotation(annotation)
+            previousCandidateLine = line
             currentCandidates.append(
                 .init(
                     path: path, category: currentName ?? "Uncategorised",

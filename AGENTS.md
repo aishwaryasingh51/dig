@@ -269,6 +269,9 @@ payload (a remove batch) cannot deadlock.
 dropped line is cleaned exactly as plain `mo clean` would clean it. Never invert
 this by deriving a delete list from the parser.
 
+A path with a newline in it arrives as two lines (head, then a non-path tail);
+the head is a *different real path*, so the parser drops **both halves**.
+
 ### 5. dig deletes only to the Trash
 
 Where dig removes anything itself (Purge, Installers), the bridge calls Mole's
