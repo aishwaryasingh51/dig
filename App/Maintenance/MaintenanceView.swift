@@ -33,7 +33,7 @@ struct MaintenanceView: View {
             SectionAction(title: "Check Again", kind: .refresh, isEnabled: !model.isRefreshing) {
                 Task { await model.refresh() }
             },
-            SectionAction(title: "Check Apps for Intel Code", isEnabled: !model.isCheckingSlim) { model.checkSlim() },
+            SectionAction(title: "Check Apps for Intel Code", isEnabled: !model.isCheckingSlim && model.working == nil) { model.checkSlim() },
         ])
         .task { await model.loadIfNeeded() }
         .sheet(isPresented: Binding(get: { touchIDRequest != nil }, set: { if !$0 { touchIDRequest = nil } })) {
