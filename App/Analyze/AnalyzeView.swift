@@ -166,14 +166,23 @@ struct AnalyzeView: View {
 
                         // Only label rectangles with room for a legible label.
                         guard inset.width > 74, inset.height > 34 else { continue }
+                        let maxWidth = max(0, inset.width - 16)
                         // Directories end in a slash: colour alone must not
                         // be what tells a folder from a file.
-                        let name = Text(entry.isDir ? entry.name + "/" : entry.name)
-                            .font(.callout.weight(.medium))
-                            .foregroundStyle(Color.digBone)
-                        let size = Text(ByteString.format(entry.size))
-                            .font(.caption)
-                            .foregroundStyle(Color.digBone.opacity(0.8))
+                        let name = resolvedLabel(
+                            entry.isDir ? entry.name + "/" : entry.name,
+                            font: .callout.weight(.medium),
+                            color: .digBone,
+                            maxWidth: maxWidth,
+                            in: context
+                        )
+                        let size = resolvedLabel(
+                            ByteString.format(entry.size),
+                            font: .caption,
+                            color: .digBone.opacity(0.8),
+                            maxWidth: maxWidth,
+                            in: context
+                        )
                         context.draw(name, at: CGPoint(x: inset.minX + 8, y: inset.minY + 14), anchor: .leading)
                         context.draw(size, at: CGPoint(x: inset.minX + 8, y: inset.minY + 31), anchor: .leading)
                     }
@@ -236,6 +245,41 @@ struct AnalyzeView: View {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(entry.path, forType: .string)
         }
+    }
+
+    /// Resolves single-line text, truncating with an ellipsis so it stays
+    /// within `maxWidth` inside a treemap tile.
+    private func resolvedLabel(
+        _ string: String,
+        font: Font,
+        color: Color,
+        maxWidth: CGFloat,
+        in context: GraphicsContext
+    ) -> GraphicsContext.ResolvedText {
+        let make: (String) -> GraphicsContext.ResolvedText = { candidate in
+            context.resolve(Text(candidate).font(font).foregroundStyle(color))
+        }
+        let full = make(string)
+        let unconstrained = CGSize(width: CGFloat.greatestFiniteMagnitude, height: 100)
+        guard maxWidth > 0, full.measure(in: unconstrained).width > maxWidth else {
+            return full
+        }
+        let ellipsis = "…"
+        let characters = Array(string)
+        var low = 0
+        var high = characters.count
+        var best = make(ellipsis)
+        while low <= high {
+            let mid = (low + high) / 2
+            let candidate = make(String(characters.prefix(mid)) + ellipsis)
+            if candidate.measure(in: unconstrained).width <= maxWidth {
+                best = candidate
+                low = mid + 1
+            } else {
+                high = mid - 1
+            }
+        }
+        return best
     }
 
     /// Directories take the clay ramp, files the copper one, shaded by rank so

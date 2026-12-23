@@ -78,19 +78,13 @@ private struct GeneralPane: View {
             }
 
             Section("This Mac") {
-                LabeledContent("Hardware", value: hardwareSummary)
+                LabeledContent("Hardware", value: DeviceCapability.current.summary)
                 LabeledContent("Dashboard refresh") {
                     Text("Every \(DeviceCapability.current.statusInterval.components.seconds)s in Burrow, \(MenuBarMonitor.idleInterval.components.seconds)s in the menu bar")
                 }
             }
         }
         .formStyle(.grouped)
-    }
-
-    private var hardwareSummary: String {
-        let cap = DeviceCapability.current
-        let gb = cap.physicalMemory / 1_073_741_824
-        return "\(cap.topology.summary) · \(gb) GB · \(cap.gpuName)"
     }
 }
 

@@ -30,7 +30,15 @@ final class OptimizeModel {
         init(_ raw: String) {
             let trimmed = raw.trimmingCharacters(in: .whitespaces)
             marker = "➤→◎✓✗○".contains(trimmed.first ?? " ") ? trimmed.first : nil
-            text = marker == nil ? trimmed : String(trimmed.dropFirst()).trimmingCharacters(in: .whitespaces)
+            let body = marker == nil ? trimmed : String(trimmed.dropFirst()).trimmingCharacters(in: .whitespaces)
+            text = Self.sanitise(body)
+        }
+
+        private static func sanitise(_ body: String) -> String {
+            if body.localizedCaseInsensitiveContains("--dry-run") {
+                return "Choose Optimize in the toolbar to apply these changes."
+            }
+            return body.userFacing
         }
     }
 
@@ -242,6 +250,7 @@ struct OptimizeView: View {
                 }
             }
             .listStyle(.inset)
+            .scrollEdgeEffectStyle(.hard, for: .top)
             .onChange(of: model.lines.count) {
                 if let last = model.lines.last { proxy.scrollTo(last.id, anchor: .bottom) }
             }

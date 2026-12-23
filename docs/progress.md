@@ -25,7 +25,7 @@ Last updated: 2026-12-23 · macOS 27.2.1 · Mole CLI 1.78.0 (tested series: 1.78
 | | |
 |---|---|
 | Build | ✅ `BUILD SUCCEEDED`, arm64, macOS 26.0 target |
-| Tests | ✅ 181 passing in 26 suites, plus 10 opt-in live tests in 3 suites — on Mole 1.78 |
+| Tests | ✅ 190 passing in 26 suites, plus 25 opt-in live tests in 4 suites — on Mole 1.78 |
 | Sections shipped | **9 of 9** — every sidebar item works (Maintenance section added) |
 | App icon | ✅ shovel, verified rendering via Launch Services |
 
@@ -364,13 +364,14 @@ interface never names Mole. See AGENTS.md invariant 11 and design.md *Writing*.
 - ✅ **Correctness & concurrency:** `MoleProcess` drains output while writing stdin (no pipe deadlock on large batches); `MoleWatch` stream cancellation waits for child exit with SIGKILL escalation; `CleanListParser` strips only real size annotations and drops ambiguous lines; `mole-bridge.sh` fails `whitelist-save` loudly (exit 4) and reports partial uninstall outcomes on exit 9.
 - ✅ **UI & Invariant 11 hardening:** centralized CLI text sanitiser (`UserFacingText`) so user-facing strings never name the engine; `RecoveryBanner` + Clean lock on failed recovery; Clean keeps unticked rows across manual rescan and avoids claiming unconfirmed whitelist restoration; Analyze clears stale map while loading a new folder; Maintenance disables changes while another task holds the gate and blocks Intel-code check while slimming; `HistoryView` actions and `SectionCommands` parity; `SettingsView` hardware text & Invariant 11 cleanup; `RemovalSheet` footer fix; `OptimizeView` VoiceOver labels; `DigApp` self-healing corrupted `NSSplitView` frame height.
 - ✅ **Verification loop:** `scripts/check.sh` runs every stage, prints a pass/fail table, uses local `build/DerivedData`, and discovers live suites from source.
+- ✅ **Round 3 polish & verification:** `OptimizeView` hard top scroll-edge plus `--dry-run` rewrite / `.userFacing` line sanitisation, `AnalyzeView` bounded ellipsis truncation on narrow treemap tiles, `CleanView` singular/plural grammar, `SettingsView` deduplicating `DeviceCapability.current.summary`; all 42 light+dark captures re-verified after the `DigApp` split-view self-heal.
 
 ## Release checklist (local daily use)
 
 | | |
 |---|---|
 | ✅ | Every parity row ✅ or justified n/a against Mole 1.78 (system-cache clean needs M9) |
-| ✅ | Full suite (181) and live clean suites (10) green — `scripts/check.sh --live` |
+| ✅ | Full suite (190) and live clean suites (25) green — `scripts/check.sh --live` |
 | ✅ | Independent review pass; all 10 findings fixed with tests |
 | ✅ | Release build installed to `/Applications` and launching |
 | ⏳ | **Real Clean / Purge / Installers pass on a throwaway macOS account** — needs the owner (admin rights) |
