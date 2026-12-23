@@ -130,15 +130,12 @@ public enum MoleProcess {
         }
         handle.adopt(process)
 
-        if let stdin = invocation.standardInput, let inPipe {
-            let writer = inPipe.fileHandleForWriting
-            try? writer.write(contentsOf: Data(stdin.utf8))
-            try? writer.close()
-        }
-
         // Both pipes must drain concurrently. `analyze --json` on a large tree
         // overruns the 64K pipe buffer, and reading them in sequence would
         // deadlock the child on a full stderr while we wait on stdout.
+        // Draining starts *before* stdin is written: a child that echoes its
+        // input (or logs while reading it) would otherwise block on a full
+        // stdout while we block writing a large payload.
         let collector = OutputCollector()
         let group = DispatchGroup()
         for (pipe, isStdout) in [(outPipe, true), (errPipe, false)] {
@@ -147,6 +144,17 @@ public enum MoleProcess {
                 defer { group.leave() }
                 let data = (try? pipe.fileHandleForReading.readToEnd()) ?? Data()
                 collector.append(data, isStdout: isStdout)
+            }
+        }
+
+        if let stdin = invocation.standardInput, let inPipe {
+            let payload = Data(stdin.utf8)
+            let writer = inPipe.fileHandleForWriting
+            group.enter()
+            DispatchQueue.global(qos: .userInitiated).async {
+                defer { group.leave() }
+                try? writer.write(contentsOf: payload)
+                try? writer.close()
             }
         }
 
