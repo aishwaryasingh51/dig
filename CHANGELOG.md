@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- When an uninstall fails, dig no longer tells you to type a command or open Terminal. It now says in plain words what happened and what to do next, including for apps installed with Homebrew.
+
 ## v1.0 — 2026-12-23
 
 First public release of **dig**, a native macOS SwiftUI front end for [Mole](https://github.com/tw93/Mole) (`mo`).

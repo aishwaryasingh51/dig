@@ -372,6 +372,14 @@ credit. Raw stderr and failure reasons pass through
 error text there, not a second filter. Every feature runs in-app — `TerminalHandoff` has been deleted; do not
 bring it back. Administrator access goes through `AdminAccess`.
 
+A failed uninstall's reason and advice go through
+`AppUninstaller.failureText`: Mole's advice is written for a terminal (`brew
+uninstall --cask`, `mole touchid`, "restart Terminal"). Known cases get dig's
+own words; unknown sentences naming a command are dropped. `userFacing` only
+renames Mole, it does not catch these. `UninstallFailureTextTests` runs every
+suggestion in the installed Mole's source through it; a new or reworded Homebrew
+`reason` needs its own case.
+
 ## CLI quirks worth knowing
 
 - **`analyze` needs its flag before the path.** `mo analyze --json ~/Documents`

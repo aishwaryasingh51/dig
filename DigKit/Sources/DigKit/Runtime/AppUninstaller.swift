@@ -181,11 +181,12 @@ public struct AppUninstaller: Sendable {
             case "failed":
                 // Mole's "app:reason:suggestion".
                 let parts = value.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
-                let suggestion = parts.count > 2 ? parts[2] : ""
+                let shown = failureText(
+                    reason: parts.count > 1 ? parts[1] : "",
+                    suggestion: parts.count > 2 ? parts[2] : ""
+                )
                 outcome.failures.append(Failure(
-                    app: parts.first ?? value,
-                    reason: (parts.count > 1 ? parts[1] : "").userFacing,
-                    suggestion: mentionsCLI(suggestion) ? "" : suggestion.userFacing
+                    app: parts.first ?? value, reason: shown.reason, suggestion: shown.suggestion
                 ))
             case "kept-system": outcome.systemPathsKept += 1
             case "extension": outcome.extensionsRemaining.append(value)
@@ -207,10 +208,59 @@ public struct AppUninstaller: Sendable {
         return (String(parts[0]), Int(parts[1]) ?? 0, String(parts[2]))
     }
 
-    /// Advice addressed to someone at a terminal ("run mo uninstall --debug")
-    /// means nothing in dig.
+    // MARK: - Failure text
+
+    /// What the sheet says about a failed removal, from Mole's reason and
+    /// advice. Mole writes for someone at a terminal: the cases it is known to
+    /// send get dig's own words, and anything else loses whichever sentences
+    /// name a command. A reason carries no full stop; the view adds it.
+    static func failureText(reason: String, suggestion: String) -> (reason: String, suggestion: String) {
+        switch reason {
+        case "brew uninstall failed, package still installed":
+            return ("Homebrew couldn’t uninstall it, so it’s still installed",
+                    "Quit the app if it’s open, then try again.")
+        case "brew uninstall failed, package state unknown":
+            return ("Homebrew couldn’t finish uninstalling it, so it may still be installed",
+                    "Refresh the app list to check, then try again if it’s still there.")
+        case "brew cleanup incomplete, manual removal failed":
+            return ("Homebrew no longer lists it, but the app itself couldn’t be removed",
+                    "Move the app to the Trash in Finder.")
+        case "authentication failed":
+            return (reason, "Check your password or Touch ID, then try again.")
+        case "permission denied" where mentionsCLI(suggestion):
+            return (reason, "Try again, or move the app to the Trash in Finder.")
+        default:
+            var shownReason = withoutSentences(reason, where: givesCommand)
+            // A reason may describe Mole ("protected by Mole safety rules");
+            // `userFacing` renames it rather than losing the explanation.
+            while shownReason.last == "." || shownReason.last == ";" { shownReason.removeLast() }
+            var advice = withoutSentences(suggestion, where: mentionsCLI)
+            if advice.hasSuffix(";") { advice = advice.dropLast() + "." }
+            return (shownReason.userFacing, advice.userFacing)
+        }
+    }
+
+    /// `text` unchanged, unless some of its sentences match and are dropped.
+    private static func withoutSentences(_ text: String, where matches: (String) -> Bool) -> String {
+        let sentences = text
+            .replacingOccurrences(of: #"(?<=[.;])\s+"#, with: "\n", options: .regularExpression)
+            .split(separator: "\n")
+            .map(String.init)
+        let kept = sentences.filter { !matches($0) }
+        return kept.count == sentences.count ? text : kept.joined(separator: " ")
+    }
+
+    /// Tells the person to type something: a shell tool, Terminal, a `--flag`,
+    /// a Mole command, or a quoted command line.
+    private static func givesCommand(_ line: String) -> Bool {
+        line.range(of: #"(?i)\b(brew|sudo|terminal)\b|--[a-z]|\b(mo|mole)\s+(touchid|uninstall|clean|purge|remove|update)\b|`[^`]+`|(?<!\w)['"‘“][a-z][\w.-]* -[^'"’”]*['"’”]"#,
+                   options: .regularExpression) != nil
+    }
+
+    /// Advice that means nothing in dig: a command, or one that names Mole.
     static func mentionsCLI(_ line: String) -> Bool {
-        line.range(of: #"\bmo\b|\bMole\b|--debug"#, options: .regularExpression) != nil
+        givesCommand(line)
+            || line.range(of: #"\bmo\b|\b(?i:mole)\b"#, options: .regularExpression) != nil
     }
 
     /// The last line Mole wrote to stderr that makes sense outside a

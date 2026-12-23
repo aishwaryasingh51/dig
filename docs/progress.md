@@ -25,7 +25,7 @@ Last updated: 2026-12-23 · macOS 27.2.1 · Mole CLI 1.78.0 (tested series: 1.78
 | | |
 |---|---|
 | Build | ✅ `BUILD SUCCEEDED`, arm64, macOS 26.0 target |
-| Tests | ✅ 200 passing in 27 suites, plus 25 opt-in live tests in 4 suites — on Mole 1.78 |
+| Tests | ✅ 202 passing in 28 suites, plus 25 opt-in live tests in 4 suites — on Mole 1.78 |
 | Sections shipped | **9 of 9** — every sidebar item works (Maintenance section added) |
 | App icon | ✅ diagonal copper hand trowel over a cleared-space glass arc, Liquid Glass `.icon` with vector SVG layers |
 
@@ -368,13 +368,14 @@ interface never names Mole. See AGENTS.md invariant 11 and design.md *Writing*.
 - ✅ **Round 4 safety fixes:** a new whitelist session recovers an unrestored one first and refuses (backup untouched) if it cannot; Clean stays locked until "Try Repair Again" succeeds, and the stopped screen no longer claims a restore; purge removal fails closed without Mole's in-use check; an interrupted removal keeps the items already trashed; `userFacing` matches `mo` only as a command and rewrites `MOLE_*`; Sweep shows per-item refusal reasons. 194 tests / 26 suites.
 - ✅ **Round 5 parser hardening:** a path with a newline in it (e.g. `Logs/mole⏎,`) reaches the clean list as two lines; the head is a different real path (Mole's own log folder), so `CleanListParser` now drops **both** halves (counted in `malformedLines`), and the Clean notice reads “N items have unusual names”, counting a split pair once (`droppedItemCount`).
 - ✅ **v1.0 audit — Homebrew uninstall wording:** Homebrew-cask apps are removed permanently via `brew uninstall --cask` even in Trash mode (leftovers still go to the Trash); the in-app uninstall sheet, `README.md`, and `CHANGELOG.md` were updated to state the exception (with unit test coverage).
+- ✅ **After v1.0 — uninstall failure text:** a failed uninstall showed the engine’s terminal advice (`brew uninstall --cask`, “restart Terminal”, `mole touchid`), and two Finder suggestions were blanked whole. `AppUninstaller.failureText` now words the known cases and drops only the sentences that name a command; a test reads every suggestion from the installed engine. 202 tests / 28 suites, plus the uninstall live suite (5) and the Debug app build. Not seen on screen: it needs a real failed uninstall. Open: a failed engine upgrade still shows Homebrew’s own last error line, which could contain advice to run a command.
 
 ## Release checklist (local daily use)
 
 | | |
 |---|---|
 | ✅ | Every parity row ✅ or justified n/a against Mole 1.78 (system-cache clean needs M9) |
-| ✅ | Full suite (200) and live clean suites (25) green — `scripts/check.sh --live` |
+| ✅ | Full suite (202) and live clean suites (25) green — `scripts/check.sh --live` |
 | ✅ | Independent review pass; all 10 findings fixed with tests |
 | ✅ | Release build installed to `/Applications` and launching |
 | ⏳ | **Real Clean / Purge / Installers pass on a throwaway macOS account** — needs the owner (admin rights) |
