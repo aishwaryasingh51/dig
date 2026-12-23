@@ -206,6 +206,37 @@ struct MoleScannerTests {
         }
     }
 
+    @Test("a missing in-use check refuses purge removal instead of reading it as clear")
+    func missingProtectionCheckFailsClosed() async throws {
+        let box = try RemovalSandbox()
+        defer { try? FileManager.default.removeItem(at: box.root) }
+        let real = try #require(box.scanner.locateLibexec())
+        // A copy of the engine's support files with the check renamed away,
+        // and a stand-in executable that points at it.
+        let fake = box.root.appending(path: "libexec")
+        try FileManager.default.copyItem(at: real, to: fake)
+        let project = fake.appending(path: "lib/clean/project.sh")
+        let text = try String(contentsOf: project, encoding: .utf8)
+            .replacingOccurrences(of: "is_protected_purge_artifact", with: "renamed_purge_check")
+        try text.write(to: project, atomically: true, encoding: .utf8)
+        let exe = box.root.appending(path: "bin/mo")
+        try FileManager.default.createDirectory(at: exe.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "#!/bin/bash\nSCRIPT_DIR='\(fake.path(percentEncoded: false))'\n".write(to: exe, atomically: true, encoding: .utf8)
+        let scanner = MoleScanner(
+            executable: exe, home: box.root,
+            environment: ["MOLE_TEST_MODE": "1", "MOLE_TEST_TRASH_DIR": box.trash.path(percentEncoded: false)]
+        )
+
+        let target = box.root.appending(path: "proj/target")
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 64).write(to: target.appending(path: "blob.bin"))
+        await #expect(throws: (any Error).self) {
+            _ = try await scanner.remove([box.candidate(target)], kind: .artifacts)
+        }
+        #expect(FileManager.default.fileExists(atPath: target.path(percentEncoded: false)))
+        #expect(box.trashed.isEmpty)
+    }
+
     /// Mole re-checks a build folder just before deleting it, because the scan
     /// may be minutes old. dig runs the same check and reports why it said no.
     @Test("a build folder something has open is refused at removal, with a reason")

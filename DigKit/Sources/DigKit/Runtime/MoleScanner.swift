@@ -229,7 +229,10 @@ public struct MoleScanner: Sendable {
         guard !candidates.isEmpty else { return RemovalOutcome(removed: [], failed: []) }
 
         let stdin = candidates.map(\.path).joined(separator: "\0") + "\0"
-        let output = try await records("remove", mode.rawValue, kind.removalKind, stdin: stdin)
+        // allowFailure: an interrupted run (exit 130) has already trashed some
+        // items, and throwing here would report those as failed.
+        let raw = try await invoke(["remove", mode.rawValue, kind.removalKind], stdin: stdin, allowFailure: true)
+        let output = Self.records(in: raw)
 
         var succeeded: Set<String> = []
         var refusals: [String: String] = [:]
@@ -245,6 +248,15 @@ public struct MoleScanner: Sendable {
                 refusals[String(detail[1])] = Self.refusalText(code: String(detail[0]))
             default:
                 continue
+            }
+        }
+        if !raw.succeeded {
+            // Nothing was done at all (a refusal to run): that is an error.
+            guard !succeeded.isEmpty || raw.exitCode == 130 else { throw ScannerError.failed(raw.stderr) }
+            // Interrupted partway: keep what already went, and say plainly why
+            // the rest did not.
+            for candidate in candidates where !succeeded.contains(candidate.path) && refusals[candidate.path] == nil {
+                refusals[candidate.path] = "Not removed — the removal was interrupted. Scan again to review it."
             }
         }
         return RemovalOutcome(

@@ -395,6 +395,13 @@ remove)
     # or PURGE_PROTECTION_UNVERIFIED when the probe could not finish), 1 clear,
     # above 128 interrupted.
     load_purge_config >/dev/null 2>&1 || true
+    # Fail closed: if the check is not there (a Mole release that renamed or
+    # dropped it), refuse to remove build folders at all rather than reading a
+    # "command not found" status as "clear".
+    if [ "$kind" = purge ] && ! declare -F is_protected_purge_artifact >/dev/null 2>&1; then
+        echo "this version of the cleanup engine can't check whether a build folder is still in use, so nothing was removed" >&2
+        exit 3
+    fi
     while IFS= read -r -d '' path; do
         [ -n "$path" ] || continue
         protection_rc=1
