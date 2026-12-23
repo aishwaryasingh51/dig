@@ -36,7 +36,7 @@ emit() { # $1 = reason, $2 = short summary
 JSON
 }
 
-guidance="Update the docs to match, then stop again. docs/progress.md is required — move a marker, add a verified finding, or adjust a risk. Then check the others: README.md (the status table, which readers see first), AGENTS.md (invariants, CLI quirks, build commands), docs/design.md (visual, motion or copy rules), docs/requirements.md (scope added, dropped or reinterpreted). If a change genuinely needs no doc update, say so in one line and stop again — this fires only once per commit and will not block you twice."
+guidance="Update the docs to match, then stop again. docs/progress.md is required — move a marker, add a verified finding, or adjust a risk. Then check the others: README.md (what dig is, for a newcomer; status lives in docs/progress.md, not here), AGENTS.md (invariants, CLI quirks, build commands), docs/design.md (visual, motion or copy rules), docs/requirements.md (scope added, dropped or reinterpreted). If a change genuinely needs no doc update, say so in one line and stop again — this fires only once per commit and will not block you twice."
 
 # --- 1. Uncommitted drift ----------------------------------------------------
 swift_dirty=$(git status --porcelain -- '*.swift' 2>/dev/null | wc -l | tr -d ' ')
