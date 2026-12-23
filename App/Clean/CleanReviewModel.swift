@@ -182,12 +182,16 @@ final class CleanReviewModel {
         // Two dry runs at once would write the same clean-list.txt.
         if case .scanning = phase { return }
         phase = .scanning
+        // Unticks are protection the person chose (invariant 3a): keep the ones
+        // that are still listed rather than silently undoing a careful review.
+        let kept = protectedPaths
         protectedPaths = []
         notice = nil
         showingKeptOnly = false
         do {
             let preview = try await client.cleanPreview(externalVolume: externalVolume)
             list = preview
+            protectedPaths = kept.intersection(Set(preview.allCandidates.map(\.path)))
             scannedAt = Date()
             phase = .reviewing
         } catch {
@@ -211,11 +215,8 @@ final class CleanReviewModel {
     /// Replaces a stale preview, keeping the user's unticks for paths that are
     /// still listed, so a rescan does not silently undo their choices.
     func refreshStalePreview() async {
-        let kept = protectedPaths
         await scan()
         guard case .reviewing = phase else { return }
-        let listed = Set(list?.allCandidates.map(\.path) ?? [])
-        protectedPaths = kept.intersection(listed)
         notice = "The preview was more than 10 minutes old, so dig looked again. Check the list before cleaning."
     }
 
