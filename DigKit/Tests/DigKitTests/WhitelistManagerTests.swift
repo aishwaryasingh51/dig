@@ -172,6 +172,36 @@ struct WhitelistManagerTests {
         #expect(sandbox.readWhitelist() == "/keep/this\n")
     }
 
+    @Test("a new session refuses to start over an unrestored one and leaves the backup alone")
+    func unrestoredSessionBlocksNewSession() async throws {
+        let sandbox = try Sandbox()
+        try sandbox.writeWhitelist("/keep/this\n")
+        try simulateCrash(in: sandbox, protecting: ["/old/block"])
+        let dir = sandbox.whitelist.deletingLastPathComponent().path(percentEncoded: false)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir) }
+        let backupURL = sandbox.state.appending(path: "whitelist.backup")
+        let backupBefore = try Data(contentsOf: backupURL)
+        #expect(String(decoding: backupBefore, as: UTF8.self) == "/keep/this\n")
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir)
+
+        var ran = false
+        do {
+            try await sandbox.manager.withProtectedPaths(["/tmp/a"]) { ran = true }
+            Issue.record("expected unrestoredSession")
+        } catch WhitelistManager.WhitelistError.unrestoredSession {
+            // expected
+        }
+        #expect(!ran)
+        #expect(try Data(contentsOf: backupURL) == backupBefore)
+        #expect(sandbox.manager.hasUnrestoredSession)
+
+        // Once repair can succeed, the next session recovers first and proceeds.
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir)
+        try await sandbox.manager.withProtectedPaths(["/tmp/a"]) {}
+        #expect(sandbox.readWhitelist() == "/keep/this\n")
+        #expect(!sandbox.manager.hasUnrestoredSession)
+    }
+
     @Test("a failed removal of a file dig created is reported, not swallowed")
     func failedRemovalOfCreatedFileIsReported() async throws {
         let sandbox = try Sandbox()

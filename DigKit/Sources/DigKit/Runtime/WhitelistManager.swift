@@ -36,6 +36,9 @@ public struct WhitelistManager: Sendable {
         /// The sentinel remains, so ``WhitelistManager/recover()`` repairs it at
         /// next launch.
         case restoreFailed(underlying: any Error)
+        /// An earlier session is still unrestored and repair failed. Nothing was
+        /// changed: the backup of the user's real file is left exactly as it was.
+        case unrestoredSession(underlying: (any Error)?)
     }
 
     /// `~/.config/mole/whitelist` under the given home.
@@ -103,6 +106,12 @@ public struct WhitelistManager: Sendable {
 
         do {
             try begin(session: session, protecting: paths, baseline: baseline)
+        } catch let error as WhitelistError {
+            // An unrestored earlier session: its backup is the only good copy
+            // of the user's file. Leave everything alone.
+            if case .unrestoredSession = error { throw error }
+            try? end(session: session)
+            throw error
         } catch {
             // A begin that failed partway may have left a sentinel or a half
             // state behind; undo it now rather than at next launch, or the
@@ -173,6 +182,15 @@ public struct WhitelistManager: Sendable {
     /// on-disk state a crash leaves. Throwing inside `withProtectedPaths` would
     /// not reproduce it, because that path restores by design.
     func begin(session: Session, protecting paths: [String], baseline: [String] = []) throws {
+        // An earlier session that never restored leaves dig's block in the
+        // file. Starting over would read that polluted file as "the original"
+        // and overwrite the one good backup. Repair first; if that fails,
+        // refuse and touch nothing.
+        if hasUnrestoredSession {
+            var failure: (any Error)?
+            do { try recover() } catch { failure = error }
+            if hasUnrestoredSession { throw WhitelistError.unrestoredSession(underlying: failure) }
+        }
         try FileManager.default.createDirectory(
             at: stateDirectory, withIntermediateDirectories: true
         )
