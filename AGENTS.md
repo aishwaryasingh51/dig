@@ -103,8 +103,10 @@ up automatically. No need to regenerate the project to add a file.
 
 ## Build and test
 
-**`scripts/check.sh`** is the loop: DigKit's fast suite, then the app build,
-failing loudly if zero tests ran. `--live` adds the opt-in clean tests.
+**`scripts/check.sh`** is the loop: DigKit's fast suite, then the app build.
+It runs every stage, prints a pass/fail table and exits non-zero if any failed
+(also if zero tests ran); products go to git-ignored `build/DerivedData`
+(`DIG_DERIVED_DATA` overrides). `--live` adds every suite gated on `DIG_LIVE_CLEAN_TESTS`, found from the sources.
 Debug builds take **`-digSnapshot <dir>`**: dig walks every section in light
 and dark, runs the read-only scans and previews, opens Settings, writes PNGs,
 and quits. **Use the `*-window.png` files**: the window server's own composite
@@ -224,6 +226,16 @@ row Mole reports as `counted under` an ancestor. Rows whose path Mole would
 reject from a whitelist cannot be unticked — doing so would silently protect
 nothing.
 
+### 2a. Cancelling a stream waits for the child
+
+`MoleWatch.stream` is a `MoleSequence`, not a bare `AsyncThrowingStream`: a
+cancelled consumer terminates the process and returns only once it has exited
+(SIGKILL after 3 s). A plain stream ends the `for await` the instant the task is
+cancelled, which would let a clean's whitelist be restored while `mo clean` was
+still running. Use `await watch.stopAndWait()` for the same guarantee outside a
+loop. `MoleProcess` drains stdout/stderr *before* writing stdin, so a large
+payload (a remove batch) cannot deadlock.
+
 ### 4. Parse failures must fail toward under-cleaning
 
 `CleanListParser` drops lines it cannot read rather than guessing. This is safe
@@ -309,7 +321,9 @@ toolbar button without a matching `SectionAction` is missing from the menu bar.
 Owner's requirement. Mole is a prerequisite, not the product: no "Mole" or `mo`
 in any user-facing string (including errors built from DigKit descriptions and
 bridge stderr). The only exceptions are `brew install mole` and the About
-credit. Every feature runs in-app — `TerminalHandoff` has been deleted; do not
+credit. Raw stderr and failure reasons pass through
+`String.userFacing` (`UserFacingText`) where DigKit turns them into text; add new
+error text there, not a second filter. Every feature runs in-app — `TerminalHandoff` has been deleted; do not
 bring it back. Administrator access goes through `AdminAccess`.
 
 ## CLI quirks worth knowing
