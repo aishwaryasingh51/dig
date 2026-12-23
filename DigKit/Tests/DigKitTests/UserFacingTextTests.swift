@@ -18,6 +18,23 @@ struct UserFacingTextTests {
         #expect("run mo clean again".userFacing == "run the cleanup engine clean again")
     }
 
+    @Test("command tokens and environment names no longer leak")
+    func closesLeaks() {
+        #expect("command not found: mo".userFacing == "command not found: the cleanup engine")
+        #expect("mo: could not open it".userFacing == "The cleanup engine: could not open it")
+        #expect("failed running (mo)".userFacing == "failed running (the cleanup engine)")
+        #expect("run `mo purge`".userFacing == "run `the cleanup engine purge`")
+        #expect("set MOLE_DELETE_MODE first".userFacing == "set an internal setting first")
+        #expect("MOLE_TEST_MODE is on".userFacing == "An internal setting is on")
+    }
+
+    @Test("a person's name or an ordinary 'mo' is left alone")
+    func noFalsePositives() {
+        for text in ["Mo Salah.pdf", "Mo, come here", "Mo clean the kitchen", "3 mo ago", "Mo's notes", "the mo-tion", "report from mo.txt"] {
+            #expect(text.userFacing == text, "changed: \(text)")
+        }
+    }
+
     @Test("brew install mole stays untouched")
     func keepsInstallInstructions() {
         let text = "Install it with “brew install mole”, then try again."

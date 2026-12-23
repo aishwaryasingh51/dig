@@ -17,25 +17,45 @@ public enum UserFacingText {
 
     private static let installCommands = ["brew install ", "brew reinstall ", "brew upgrade ", "brew uninstall "]
 
-    private static let pattern = try! NSRegularExpression(
-        pattern: #"(?<![/\w.~-])(?:mole|mo(?= ))(?![/\w-]|\.\w)"#,
+    /// The name itself, any case. Not part of a path, file name or longer word.
+    private static let name = try! NSRegularExpression(
+        pattern: #"(?<![/\w.~-])mole(?![/\w-]|\.\w)"#,
         options: [.caseInsensitive]
+    )
+
+    /// The command, lowercase only (so "Mo Salah" and "Mo, come here" survive),
+    /// and only as a command token: at the start of a line or after whitespace,
+    /// a quote, a backtick or "(", and then either `mo:`, `mo` followed by a
+    /// known subcommand, or a quoted/parenthesised bare `mo`.
+    private static let command = try! NSRegularExpression(
+        pattern: #"(?:(?<=^)|(?<=[\s"'`(“‘]))mo(?=: |:$|\s+(?:clean|purge|installer|uninstall|optimize|analyze|status|update|remove|touchid|slim|completion|whitelist|history|version)\b)|(?<=[("'`“‘])mo(?=[)"'`”’])|(?<=not found: )mo\b"#,
+        options: [.anchorsMatchLines]
+    )
+
+    /// Mole's environment variable names.
+    private static let variable = try! NSRegularExpression(
+        pattern: #"(?<![/\w.~-])MOLE_[A-Z0-9_]+"#
     )
 
     public static func sanitise(_ text: String) -> String {
         let ns = text as NSString
-        let matches = pattern.matches(in: text, range: NSRange(location: 0, length: ns.length))
-        guard !matches.isEmpty else { return text }
+        let whole = NSRange(location: 0, length: ns.length)
+        var found: [(range: NSRange, word: String, capital: String)] = []
+        for match in name.matches(in: text, range: whole) + command.matches(in: text, range: whole) {
+            found.append((match.range, replacement, "The cleanup engine"))
+        }
+        for match in variable.matches(in: text, range: whole) {
+            found.append((match.range, "an internal setting", "An internal setting"))
+        }
+        guard !found.isEmpty else { return text }
         var result = text
-        for match in matches.reversed() {
-            let before = ns.substring(to: match.range.location)
+        for item in found.sorted(by: { $0.range.location > $1.range.location }) {
+            let before = ns.substring(to: item.range.location)
             if installCommands.contains(where: { before.hasSuffix($0) }) { continue }
-            let atSentenceStart = before.trimmingCharacters(in: .whitespaces).isEmpty
-                || before.trimmingCharacters(in: .whitespaces).hasSuffix(".")
-               
-            let word = atSentenceStart ? "The cleanup engine" : replacement
-            guard let range = Range(match.range, in: result) else { continue }
-            result.replaceSubrange(range, with: word)
+            let trimmed = before.trimmingCharacters(in: .whitespaces)
+            let atSentenceStart = trimmed.isEmpty || trimmed.hasSuffix(".")
+            guard let range = Range(item.range, in: result) else { continue }
+            result.replaceSubrange(range, with: atSentenceStart ? item.capital : item.word)
         }
         return result
     }
