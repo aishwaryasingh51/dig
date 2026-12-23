@@ -108,6 +108,30 @@ struct UninstallLiveTests {
         #expect(box.trashed.contains { $0.hasPrefix("DigProbe") && !$0.hasPrefix("DigProbe.app") })
     }
 
+    /// Exit 10 is "Mole ran and a removal failed". The Trash is made unwritable
+    /// after the review, so moving the app there fails inside Mole's own
+    /// removal step; dig must report the failure, not "done" and not a bare
+    /// error, and the app must still be on disk.
+    @Test("a removal step that fails is reported per app, and nothing is claimed removed")
+    func partialFailureIsReported() async throws {
+        let box = try Sandbox()
+        defer {
+            // Let the sandbox be deleted again.
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: box.trash.path(percentEncoded: false))
+            try? FileManager.default.removeItem(at: box.root)
+        }
+
+        let plan = try await box.uninstaller.plan(for: box.appPath)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: box.trash.path(percentEncoded: false))
+
+        let outcome = try await box.uninstaller.uninstall(plan, removingData: [])
+
+        #expect(!outcome.succeeded)
+        #expect(!outcome.failures.isEmpty, "exit 10 produced no failure record")
+        #expect(!outcome.removed.contains { $0.contains("DigProbe") }, "claimed removed: \(outcome.removed)")
+        #expect(box.exists(box.app), "the app disappeared although its removal failed")
+    }
+
     @Test("a plan that no longer matches what is on disk is refused")
     func stalePlanRefused() async throws {
         let box = try Sandbox()
