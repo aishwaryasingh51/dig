@@ -148,6 +148,10 @@ public enum MoleProcess {
         }
 
         if let stdin = invocation.standardInput, let inPipe {
+            // A child that exits without reading its stdin (a refusal to run)
+            // must not kill dig with SIGPIPE when the write meets the closed
+            // pipe; the write then just fails, which `try?` below tolerates.
+            signal(SIGPIPE, SIG_IGN)
             let payload = Data(stdin.utf8)
             let writer = inPipe.fileHandleForWriting
             group.enter()
