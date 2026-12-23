@@ -117,7 +117,7 @@ The layer that drives the CLI. No UI.
 
 The flagship. What mole.fit charges for.
 
-- ✅ `WhitelistManager` — crash-safe protect/restore, 13 tests
+- ✅ `WhitelistManager` — crash-safe protect/restore; a failed restore throws `restoreFailed`, keeps the sentinel, and locks Clean until next launch repairs it, 16 tests
 - ✅ Launch-time recovery wired into `RuntimeState`
 - ✅ `CleanReviewModel` — inverted selection (tracks deselections)
 - ✅ `CleanView` — category tree, per-item ticks, honest totals

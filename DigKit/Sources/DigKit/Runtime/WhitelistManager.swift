@@ -31,6 +31,13 @@ import Foundation
 /// All writes are atomic, so a crash during a write cannot leave a half-file.
 public struct WhitelistManager: Sendable {
 
+    public enum WhitelistError: Error, Sendable {
+        /// The work finished, but the user's whitelist could not be put back.
+        /// The sentinel remains, so ``WhitelistManager/recover()`` repairs it at
+        /// next launch.
+        case restoreFailed(underlying: any Error)
+    }
+
     /// `~/.config/mole/whitelist` under the given home.
     public let whitelistURL: URL
     /// Where dig keeps the backup and sentinel.
@@ -103,16 +110,31 @@ public struct WhitelistManager: Sendable {
             try? end(session: session)
             throw error
         }
+        let result: T
         do {
-            let result = try await body()
-            try end(session: session)
-            return result
+            result = try await body()
         } catch {
             // Restore even on cancellation; a half-applied whitelist is worse
-            // than the operation not having happened.
+            // than the operation not having happened. The body's error wins; if
+            // the restore also fails, the sentinel stays on disk, which
+            // ``hasUnrestoredSession`` reports and ``recover()`` repairs.
             try? end(session: session)
             throw error
         }
+        do {
+            try end(session: session)
+        } catch {
+            // The work ran but the user's file was not put back. Say so rather
+            // than swallow it; the sentinel and backup are still on disk.
+            throw WhitelistError.restoreFailed(underlying: error)
+        }
+        return result
+    }
+
+    /// True while a session's sentinel is on disk, i.e. a restore did not
+    /// finish. ``recover()`` clears it at next launch.
+    public var hasUnrestoredSession: Bool {
+        FileManager.default.fileExists(atPath: sentinelURL.path(percentEncoded: false))
     }
 
     // MARK: - Recovery
@@ -208,8 +230,15 @@ public struct WhitelistManager: Sendable {
         } else {
             // The user had no whitelist before dig ran. Leaving an empty file
             // behind would be a visible, if harmless, change to their config.
-            try? FileManager.default.removeItem(at: fileURL)
+            try removeIfPresent(fileURL)
         }
+    }
+
+    /// Unlike `try?`, a failed removal must stop the restore: otherwise the
+    /// sentinel is cleared while dig's block is still in the file.
+    private func removeIfPresent(_ url: URL) throws {
+        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return }
+        try FileManager.default.removeItem(at: url)
     }
 
     /// Last-resort restore: remove dig's block and keep everything else.
@@ -219,7 +248,7 @@ public struct WhitelistManager: Sendable {
         guard cleaned != current else { return }   // no block: nothing of dig's to remove
 
         if cleaned.allSatisfy({ $0 == 0x0A || $0 == 0x20 || $0 == 0x09 || $0 == 0x0D }) {
-            try? FileManager.default.removeItem(at: fileURL)
+            try removeIfPresent(fileURL)
         } else {
             try writePreservingMode(cleaned, to: fileURL)
         }

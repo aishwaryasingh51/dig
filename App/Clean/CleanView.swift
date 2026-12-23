@@ -39,7 +39,17 @@ struct CleanView: View {
                     Button("Done") { model.reset() }
                 }
             case .finished(let result):
-                FinishedState(result: result) { model.reset() }
+                VStack(spacing: 0) {
+                    if model.protectedListNeedsRepair {
+                        Notice(
+                            kind: .warning,
+                            title: CleanReviewModel.repairWarningTitle,
+                            message: CleanReviewModel.repairWarningMessage
+                        )
+                        .padding()
+                    }
+                    FinishedState(result: result) { model.reset() }
+                }
             case .failed(let message):
                 FailureState(title: "Clean Didn’t Finish", message: message, retryTitle: "Scan Again") {
                     Task { await model.scan() }
@@ -182,7 +192,8 @@ struct CleanView: View {
             lines.append("The \(model.protectedCount) you unticked will be kept.")
         }
         if model.unreadableLineCount > 0 {
-            lines.append("\(model.unreadableLineCount) entries dig couldn’t read will be cleaned as usual.")
+            let count = model.unreadableLineCount
+            lines.append("\(count == 1 ? "1 entry" : "\(count) entries") dig couldn’t read will be cleaned as usual.")
         }
         return lines.joined(separator: "\n\n")
     }
@@ -221,7 +232,9 @@ struct CleanView: View {
                     let count = model.unreadableLineCount
                     Notice(kind: .warning,
                            title: "\(count) \(count == 1 ? "entry" : "entries") couldn’t be read",
-                           message: "They aren’t listed here, and dig can’t protect them. Cleaning proceeds as it normally would for those items.")
+                           message: count == 1
+                               ? "It isn’t listed here, and dig can’t protect it. Cleaning proceeds as it normally would for that item."
+                               : "They aren’t listed here, and dig can’t protect them. Cleaning proceeds as it normally would for those items.")
                 }
             }
             .padding(.horizontal, DigMetrics.pagePadding)

@@ -208,6 +208,13 @@ Use the scoped `withProtectedPaths(_:baseline:_:)` API; never add a begin/end pa
 caller could forget to close. `recover()` must run before anything else reads or
 writes the whitelist — it is called from `RuntimeState.resolve()`.
 
+A restore that fails is never swallowed. If the body succeeded, `withProtectedPaths`
+throws `WhitelistError.restoreFailed`; if the body threw, its error wins and
+`hasUnrestoredSession` (the sentinel is still on disk) says the restore failed
+too. Either way the sentinel stays so `recover()` repairs it at next launch, and
+`CleanReviewModel` shows a warning and locks Clean until then. A removal of a
+file dig created must throw too, or the sentinel is cleared with the block left in.
+
 `WhitelistMatch.protects` is a port of 1.78's `is_path_whitelisted`, checked
 against Mole by a pattern × target grid in `WhitelistMatchTests`: ASCII
 case-insensitive, `?`/`[`/mid-path `*`/`**` matched folder by folder (a match keeps

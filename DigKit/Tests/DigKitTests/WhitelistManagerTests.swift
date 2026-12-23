@@ -125,6 +125,67 @@ struct WhitelistManagerTests {
         #expect(sandbox.readWhitelist() == "/keep/this\n")
     }
 
+    @Test("a failed restore after a successful body throws restoreFailed and keeps the sentinel")
+    func restoreFailureIsReported() async throws {
+        let sandbox = try Sandbox()
+        try sandbox.writeWhitelist("/keep/this\n")
+        let dir = sandbox.whitelist.deletingLastPathComponent().path(percentEncoded: false)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir) }
+
+        var ran = false
+        do {
+            try await sandbox.manager.withProtectedPaths(["/tmp/a"]) {
+                ran = true
+                try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir)
+            }
+            Issue.record("expected restoreFailed")
+        } catch WhitelistManager.WhitelistError.restoreFailed {
+            // expected
+        }
+        #expect(ran)
+        #expect(sandbox.manager.hasUnrestoredSession)
+
+        // Next launch repairs it.
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir)
+        try sandbox.manager.recover()
+        #expect(sandbox.readWhitelist() == "/keep/this\n")
+        #expect(!sandbox.manager.hasUnrestoredSession)
+    }
+
+    @Test("when the body throws and the restore also fails, the body's error wins and the sentinel stays")
+    func bodyErrorWinsOverRestoreFailure() async throws {
+        let sandbox = try Sandbox()
+        try sandbox.writeWhitelist("/keep/this\n")
+        let dir = sandbox.whitelist.deletingLastPathComponent().path(percentEncoded: false)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir) }
+
+        struct Boom: Error {}
+        await #expect(throws: Boom.self) {
+            try await sandbox.manager.withProtectedPaths(["/tmp/a"]) {
+                try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir)
+                throw Boom()
+            }
+        }
+        #expect(sandbox.manager.hasUnrestoredSession)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir)
+        try sandbox.manager.recover()
+        #expect(sandbox.readWhitelist() == "/keep/this\n")
+    }
+
+    @Test("a failed removal of a file dig created is reported, not swallowed")
+    func failedRemovalOfCreatedFileIsReported() async throws {
+        let sandbox = try Sandbox()
+        let dir = sandbox.whitelist.deletingLastPathComponent().path(percentEncoded: false)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir) }
+
+        await #expect(throws: WhitelistManager.WhitelistError.self) {
+            try await sandbox.manager.withProtectedPaths(["/tmp/a"]) {
+                try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir)
+            }
+        }
+        #expect(sandbox.manager.hasUnrestoredSession)
+    }
+
     @Test("the file is restored when the task is cancelled")
     func restoresOnCancellation() async throws {
         let sandbox = try Sandbox()

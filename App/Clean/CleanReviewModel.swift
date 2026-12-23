@@ -62,6 +62,18 @@ final class CleanReviewModel {
     /// a clean could run against protections the person did not choose.
     var isBlockedByRecovery = false
 
+    /// A clean ran but dig could not put the protected list back. The leftover
+    /// session is repaired at next launch; until then Clean stays locked.
+    private(set) var protectedListNeedsRepair = false
+
+    static let repairWarningTitle = "Your protected list wasn’t put back"
+    static let repairWarningMessage = "The clean ran, but dig could not put your list of protected caches back as it was. dig will repair it the next time it opens. Until then, cleaning stays locked."
+
+    private func noteRestoreFailure() {
+        protectedListNeedsRepair = true
+        isBlockedByRecovery = true
+    }
+
     private let client: MoleClient
     private let whitelist: WhitelistManager
     let gate: OperationGate
@@ -244,8 +256,14 @@ final class CleanReviewModel {
                 ? []
                 : try await MoleWhitelist(executable: client.executable, home: client.home)
                     .saved(.clean)
-            try await whitelist.withProtectedPaths(Array(protectedPaths), baseline: baseline) {
-                try await streamClean()
+            do {
+                try await whitelist.withProtectedPaths(Array(protectedPaths), baseline: baseline) {
+                    try await streamClean()
+                }
+            } catch WhitelistManager.WhitelistError.restoreFailed {
+                // The clean itself finished; only the put-back failed. Show the
+                // result, with the warning, rather than a generic failure.
+                noteRestoreFailure()
             }
             if Task.isCancelled {
                 phase = .stopped
@@ -253,11 +271,14 @@ final class CleanReviewModel {
                 phase = .finished(await actualResult(since: startedAt) ?? estimate)
             }
         } catch {
+            // The body failed (or was stopped); if the restore also failed the
+            // sentinel is still on disk.
+            if whitelist.hasUnrestoredSession { noteRestoreFailure() }
             // Cancellation terminates `mo clean`, which then exits non-zero;
             // that is a stop the user asked for, not a failure.
             phase = Task.isCancelled
                 ? .stopped
-                : .failed("\(ErrorText.describe(error))\n\ndig puts your list of protected caches back after every clean. If that could not finish, dig repairs it the next time it opens.")
+                : .failed("\(ErrorText.describe(error))\n\ndig puts your list of protected caches back after every clean. If that could not finish, dig repairs it the next time it opens.\(protectedListNeedsRepair ? "\n\n" + Self.repairWarningMessage : "")")
         }
     }
 
