@@ -38,7 +38,7 @@ struct CleanView: View {
                     } description: {
                         Text(model.protectedListNeedsRepair
                              ? "Some items may have been removed before it stopped — History shows exactly which."
-                             : "Some items may have been removed before it stopped — History shows exactly which. Your whitelist is back to how it was.")
+                             : "Some items may have been removed before it stopped — History shows exactly which. Your protected list is back to how it was.")
                     } actions: {
                         Button("Done") { model.reset() }
                     }

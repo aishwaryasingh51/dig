@@ -159,8 +159,11 @@ struct SweepView: View {
         if failed > 0 {
             title = "Some Items Weren’t Moved"
         } else if !refused.isEmpty {
+            let allInterrupted = refused.allSatisfy(\.wasInterrupted)
             if trashed > 0 {
                 title = "Some Items Were Skipped"
+            } else if allInterrupted {
+                title = refused.count == 1 ? "Item Not Removed" : "Items Not Removed"
             } else {
                 title = refused.count == 1 ? "Item Skipped for Safety" : "Items Skipped for Safety"
             }
@@ -180,8 +183,14 @@ struct SweepView: View {
         }
 
         if !refused.isEmpty {
-            let label = refused.count == 1 ? "item skipped for safety" : "items skipped for safety"
-            sentences.append("\(refused.count) \(label).")
+            let interrupted = refused.filter(\.wasInterrupted).count
+            let protected = refused.count - interrupted
+            if interrupted > 0 {
+                sentences.append("\(interrupted) \(interrupted == 1 ? "item was" : "items were") stopped before \(interrupted == 1 ? "it was" : "they were") removed.")
+            }
+            if protected > 0 {
+                sentences.append("\(protected) \(protected == 1 ? "item" : "items") skipped for safety.")
+            }
         } else if failed == 0 && trashed > 0 {
             sentences.append("You can put them back until you empty the Trash.")
         }

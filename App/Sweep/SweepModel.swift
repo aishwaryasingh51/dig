@@ -50,6 +50,9 @@ final class SweepModel {
         let reason: String
         var id: String { path }
         var name: String { URL(filePath: path).lastPathComponent }
+        /// MoleScanner marks items left behind by an interrupted removal with
+        /// a reason that says so; everything else is a protection refusal.
+        var wasInterrupted: Bool { reason.localizedCaseInsensitiveContains("interrupted") }
     }
 
     enum Phase: Equatable {
