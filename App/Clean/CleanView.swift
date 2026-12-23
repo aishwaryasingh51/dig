@@ -31,23 +31,21 @@ struct CleanView: View {
             case .cleaning:
                 CleaningLog(log: model.log)
             case .stopped:
-                ContentUnavailableView {
-                    Label("Clean Stopped", systemImage: "stop.circle")
-                } description: {
-                    Text("Some items may have been removed before it stopped — History shows exactly which. Your whitelist is back to how it was.")
-                } actions: {
-                    Button("Done") { model.reset() }
+                VStack(spacing: 0) {
+                    if model.protectedListNeedsRepair { repairNotice }
+                    ContentUnavailableView {
+                        Label("Clean Stopped", systemImage: "stop.circle")
+                    } description: {
+                        Text(model.protectedListNeedsRepair
+                             ? "Some items may have been removed before it stopped — History shows exactly which."
+                             : "Some items may have been removed before it stopped — History shows exactly which. Your whitelist is back to how it was.")
+                    } actions: {
+                        Button("Done") { model.reset() }
+                    }
                 }
             case .finished(let result):
                 VStack(spacing: 0) {
-                    if model.protectedListNeedsRepair {
-                        Notice(
-                            kind: .warning,
-                            title: CleanReviewModel.repairWarningTitle,
-                            message: CleanReviewModel.repairWarningMessage
-                        )
-                        .padding()
-                    }
+                    if model.protectedListNeedsRepair { repairNotice }
                     FinishedState(result: result) { model.reset() }
                 }
             case .failed(let message):
@@ -199,6 +197,17 @@ struct CleanView: View {
     }
 
     // MARK: - Review
+
+    private var repairNotice: some View {
+        Notice(
+            kind: .warning,
+            title: CleanReviewModel.repairWarningTitle,
+            message: CleanReviewModel.repairWarningMessage
+        ) {
+            Button("Try Repair Again") { model.tryRepair() }
+        }
+        .padding()
+    }
 
     private var review: some View {
         VStack(spacing: 0) {

@@ -66,8 +66,23 @@ final class CleanReviewModel {
     /// session is repaired at next launch; until then Clean stays locked.
     private(set) var protectedListNeedsRepair = false
 
+    /// Asks the list's owner to finish an interrupted restore. Unlocks Clean
+    /// only when nothing unrestored remains on disk; returns whether it did.
+    /// Lets the window's launch banner drop once a repair has worked.
+    var onRepaired: (() -> Void)?
+
+    @discardableResult
+    func tryRepair() -> Bool {
+        do { try whitelist.recover() } catch { /* judged by what remains on disk */ }
+        guard !whitelist.hasUnrestoredSession else { return false }
+        protectedListNeedsRepair = false
+        isBlockedByRecovery = false
+        onRepaired?()
+        return true
+    }
+
     static let repairWarningTitle = "Your protected list wasn’t put back"
-    static let repairWarningMessage = "The clean ran, but dig could not put your list of protected caches back as it was. dig will repair it the next time it opens. Until then, cleaning stays locked."
+    static let repairWarningMessage = "dig could not put your list of protected caches back as it was, so items you chose to keep may not be protected. Cleaning stays locked until it is repaired. Choose Try Repair Again; if that keeps failing, check that your home folder’s .config/mole folder is writable, or restart dig."
 
     private func noteRestoreFailure() {
         protectedListNeedsRepair = true

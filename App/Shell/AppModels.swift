@@ -47,9 +47,20 @@ final class AppModels {
     /// Shown at the top of the window until dismissed.
     private(set) var recovery: RecoveryNotice?
 
+    /// A plain dismiss, only once nothing is left to repair. While the
+    /// interrupted session is still unrestored the lock and banner stay.
     func dismissRecovery() {
+        guard recovery?.isFailure != true else { return }
         recovery = nil
-        clean.isBlockedByRecovery = false
+    }
+
+    /// Runs the repair again; Clean unlocks only if it worked.
+    func repairRecovery() {
+        if clean.tryRepair() {
+            recovery = RecoveryNotice(isFailure: false, text: "dig put your list of protected caches back. Cleaning is available again.")
+        } else {
+            recovery = RecoveryNotice(isFailure: true, text: "dig still could not put your list of protected caches back. Items you chose to keep may not be protected, so cleaning stays locked. Check that your .config/mole folder is writable, then try again, or restart dig.")
+        }
     }
 
     init(client: MoleClient, status: MenuBarMonitor, recovery: RecoveryNotice? = nil) {
@@ -65,6 +76,9 @@ final class AppModels {
         history = HistoryModel(client: client)
         maintenance = MaintenanceModel(client: client, gate: gate)
         clean.isBlockedByRecovery = recovery?.isFailure == true
+        clean.onRepaired = { [weak self] in
+            self?.recovery = RecoveryNotice(isFailure: false, text: "dig put your list of protected caches back. Cleaning is available again.")
+        }
         Task { [weak self] in
             self?.cliVersion = try? await client.version()
         }

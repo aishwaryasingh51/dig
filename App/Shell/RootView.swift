@@ -93,7 +93,7 @@ struct RootView: View {
                 .safeAreaInset(edge: .top, spacing: 0) {
                     VStack(spacing: 0) {
                         if let recovery = models.recovery {
-                            RecoveryBanner(recovery: recovery) { models.dismissRecovery() }
+                            RecoveryBanner(recovery: recovery, dismiss: { models.dismissRecovery() }, repair: { models.repairRecovery() })
                         }
                         if models.isUntestedVersion, let version = models.cliVersion {
                             UntestedVersionNotice(version: version)
@@ -169,10 +169,11 @@ private struct UntestedVersionNotice: View {
 }
 
 /// After a crash mid-clean, what dig did about the person's protected list.
-/// A failure blocks Clean until it is acknowledged.
+/// A failure blocks Clean until a repair succeeds.
 private struct RecoveryBanner: View {
     let recovery: RecoveryNotice
     let dismiss: () -> Void
+    let repair: () -> Void
 
     var body: some View {
         Notice(
@@ -180,7 +181,11 @@ private struct RecoveryBanner: View {
             title: recovery.isFailure ? "Your protected list needs checking" : "Your protected list was restored",
             message: recovery.text
         ) {
-            Button(recovery.isFailure ? "I Understand" : "OK", action: dismiss)
+            if recovery.isFailure {
+                Button("Try Repair Again", action: repair)
+            } else {
+                Button("OK", action: dismiss)
+            }
         }
         .padding(.horizontal, DigMetrics.pagePadding)
         .padding(.top, DigMetrics.spacing)
