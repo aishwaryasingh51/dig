@@ -87,6 +87,8 @@ struct SweepView: View {
             SectionAction(title: "Deselect All Items", isEnabled: !model.selected.isEmpty && !isBusy) { model.selectNone() },
         ]
         if model.kind == .artifacts {
+            list.append(SectionAction(title: model.includeEmpty ? "Hide Empty Folders" : "Include Empty Folders",
+                                      isEnabled: !isBusy) { model.includeEmpty.toggle() })
             list.append(SectionAction(title: "Search Folders…", isEnabled: !isBusy) { editingFolders = true })
         }
         return list
@@ -119,6 +121,7 @@ struct SweepView: View {
                     Label("Include Empty", systemImage: "circle.dashed")
                 }
                 .help("Also list zero-size build folders")
+                .disabled(isBusy)
 
                 Button { editingFolders = true } label: {
                     Label("Search Folders…", systemImage: "folder.badge.gearshape")

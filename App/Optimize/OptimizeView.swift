@@ -275,17 +275,27 @@ private struct LogRow: View {
     private var icon: some View {
         switch line.marker {
         case "✓":
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+                .accessibilityLabel("Already fine")
         case "◎":
-            Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
+            Image(systemName: "exclamationmark.circle.fill")
+                .foregroundStyle(.orange)
+                .accessibilityLabel("Needs attention")
         case "✗":
-            Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+            Image(systemName: "xmark.circle.fill")
+                .foregroundStyle(.red)
+                .accessibilityLabel("Failed")
         // `Color.secondary`, not `.secondary`: a List tints label icons with
         // the accent, and the hierarchical style would come out clay.
         case "→":
-            Image(systemName: "arrow.right.circle").foregroundStyle(Color.secondary)
+            Image(systemName: "arrow.right.circle")
+                .foregroundStyle(Color.secondary)
+                .accessibilityLabel("Step")
         case "○":
-            Image(systemName: "minus.circle").foregroundStyle(Color.secondary)
+            Image(systemName: "minus.circle")
+                .foregroundStyle(Color.secondary)
+                .accessibilityLabel("Unchanged or skipped")
         default:
             Image(systemName: "circle").hidden()
         }

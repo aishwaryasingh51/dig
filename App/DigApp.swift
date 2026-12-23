@@ -7,6 +7,41 @@ struct DigApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     static let mainWindowID = "main"
 
+    init() {
+        Self.sanitizeSavedSplitViewFrames()
+    }
+
+    /// Self-heals corrupted macOS 27 `NSSplitView` saved heights.
+    /// When a subview height is saved taller than the window (for example
+    /// 1590pt inside a 783pt window), the sidebar and detail shift off the top.
+    private static func sanitizeSavedSplitViewFrames() {
+        let defaults = UserDefaults.standard
+        let splitKey = "NSSplitView Subview Frames main, SidebarNavigationSplitView"
+        guard let frames = defaults.stringArray(forKey: splitKey), !frames.isEmpty else { return }
+
+        var windowHeight: Double = 0
+        if let windowFrame = defaults.string(forKey: "NSWindow Frame main") {
+            let tokens = windowFrame.split(whereSeparator: \.isWhitespace)
+            if tokens.count >= 4, let h = Double(tokens[3]), h.isFinite, h > 0 {
+                windowHeight = h
+            }
+        }
+        let fallbackHeight = NSScreen.screens.map(\.frame.height).max() ?? 1200
+        let maxAllowedHeight = windowHeight > 0 ? windowHeight + 80 : max(fallbackHeight + 80, 1400)
+
+        for entry in frames {
+            let parts = entry.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            guard parts.count >= 4 else { continue }
+            guard let height = Double(parts[3]),
+                  height.isFinite,
+                  height > 0,
+                  height <= maxAllowedHeight else {
+                defaults.removeObject(forKey: splitKey)
+                return
+            }
+        }
+    }
+
     var body: some Scene {
         // A single `Window`, not a `WindowGroup`: the menu bar's "Open dig"
         // must bring back *this* window after it was closed, and front it when
@@ -62,9 +97,6 @@ struct DigApp: App {
 }
 
 /// Resolves which `mo` dig should drive, and owns the menu bar's monitor.
-///
-/// For now this only *finds* an existing CLI. Downloading and updating a
-/// dig-managed copy is `MoleRuntime`, still to be built.
 @Observable
 @MainActor
 final class RuntimeState {

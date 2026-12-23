@@ -128,6 +128,11 @@ struct AppsView: View {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: app.path)])
                 }
                 .disabled(app.path.isEmpty)
+                Button("Copy Path") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(app.path, forType: .string)
+                }
+                .disabled(app.path.isEmpty)
             }
         } primaryAction: { ids in
             if let id = ids.first, let app = model.apps.first(where: { $0.id == id }), !app.path.isEmpty {
@@ -243,7 +248,8 @@ private struct RemovalSheet: View {
             }
             .listStyle(.inset)
             .alternatingRowBackgrounds(.disabled)
-            .frame(minHeight: 160, idealHeight: 260, maxHeight: 320)
+            .contentMargins(.bottom, 8, for: .scrollContent)
+            .frame(minHeight: 180, idealHeight: 280, maxHeight: 340)
             .clipShape(.rect(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
 

@@ -87,6 +87,8 @@ struct CleanView: View {
     /// The toolbar's commands, for the Actions menu.
     private var actions: [SectionAction] {
         let cleaning = model.phase == .cleaning
+        let all = Set(model.list?.categories.map(\.id) ?? [])
+        let allOpen = !expanded.isEmpty && expanded == all
         return [
             SectionAction(title: "Clean…", kind: .remove, isEnabled: model.canClean) { startClean() },
             cleaning
@@ -95,6 +97,10 @@ struct CleanView: View {
                     Task { await model.scan() }
                 },
             SectionAction(title: "Protected Paths…", isEnabled: !cleaning) { showingWhitelist = true },
+            SectionAction(title: allOpen ? "Collapse All" : "Expand All",
+                          isEnabled: model.phase == .reviewing && !all.isEmpty) {
+                expanded = allOpen ? [] : all
+            },
             SectionAction(title: model.showingKeptOnly ? "Show All Items" : "Show Only Kept Items",
                           isEnabled: model.phase == .reviewing && model.protectedCount > 0) {
                 model.showingKeptOnly.toggle()

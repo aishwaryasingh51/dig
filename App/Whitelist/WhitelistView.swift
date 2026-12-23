@@ -95,9 +95,13 @@ final class WhitelistModel {
         }
     }
 
-    /// Mole stores Finder-metadata protection as a sentinel word, not a path.
+    /// Mole stores Finder-metadata and .DS_Store protection as sentinel words, not paths.
     static func displayName(for pattern: String) -> String {
-        pattern == "FINDER_METADATA" ? "Finder metadata (.DS_Store and similar)" : pattern
+        switch pattern {
+        case "FINDER_METADATA": "Finder metadata (._*)"
+        case "DS_STORE": ".DS_Store files"
+        default: pattern
+        }
     }
 
     func revert() { selected = original }

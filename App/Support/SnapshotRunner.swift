@@ -65,19 +65,28 @@ enum SnapshotRunner {
             }
         }
 
+        func shootPair(_ baseName: String, wait: Double = 2) async {
+            NSApp.appearance = NSAppearance(named: .aqua)
+            await shoot("\(baseName)-light", wait: wait)
+            NSApp.appearance = NSAppearance(named: .darkAqua)
+            await shoot("\(baseName)-dark", wait: 1)
+            NSApp.appearance = NSAppearance(named: .aqua)
+        }
+
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
             NSApp.appearance = NSAppearance(named: appearance)
             let tag = appearance == .aqua ? "light" : "dark"
             for section in DigSection.allCases {
                 models.selection = section
-                await shoot("\(section.rawValue)-\(tag)", wait: section == .burrow ? 5 : 2)
+                let sectionName = section == .mole ? "maintenance" : section.rawValue
+                await shoot("\(sectionName)-\(tag)", wait: section == .burrow ? 5 : 2)
             }
             guard appearance == .aqua else { continue }
 
             // Read-only work, to see the populated states.
             models.selection = .clean
             await models.clean.scan()
-            await shoot("clean-review-light")
+            await shootPair("clean-review")
             if let first = models.clean.list?.categories.first?.candidates.first {
                 models.clean.toggle(first)
                 await shoot("clean-review-kept-light")
@@ -85,13 +94,13 @@ enum SnapshotRunner {
             }
             models.selection = .purge
             await models.purge.scan()
-            await shoot("purge-ready-light")
+            await shootPair("purge-ready")
             models.selection = .installers
             await models.installers.scan()
             await shoot("installers-ready-light")
             models.selection = .apps
             await models.apps.load()
-            await shoot("apps-ready-light")
+            await shootPair("apps-ready")
             if let app = models.apps.apps.first(where: { !$0.isHomebrew }) {
                 await models.apps.preview(app)
                 await shoot("apps-uninstall-sheet-light", wait: 3)
@@ -99,16 +108,16 @@ enum SnapshotRunner {
             }
             models.selection = .analyze
             models.analyze.start(at: URL(filePath: NSHomeDirectory()).appending(path: "Documents"))
-            await shoot("analyze-tree-light", wait: 8)
+            await shootPair("analyze-tree", wait: 8)
             models.selection = .optimize
             models.optimize.run(dryRun: true)
-            await shoot("optimize-preview-light", wait: 12)
+            await shootPair("optimize-preview", wait: 12)
             models.optimize.stop()
             models.selection = .history
             await models.history.load()
-            await shoot("history-ready-light")
+            await shootPair("history-ready")
         }
-        // The Settings window, both panes.
+        // The Settings window, both panes in light and dark.
         NSApp.appearance = NSAppearance(named: .aqua)
         // SwiftUI ignores the old showSettingsWindow: selector; the app
         // menu's own item is the reliable way in.
@@ -117,9 +126,9 @@ enum SnapshotRunner {
             appMenu.performActionForItem(at: index)
         }
         UserDefaults.standard.set("general", forKey: "settingsPane")
-        await shoot("settings-general-light")
+        await shootPair("settings-general")
         UserDefaults.standard.set("alerts", forKey: "settingsPane")
-        await shoot("settings-alerts-light")
+        await shootPair("settings-alerts")
         UserDefaults.standard.set("general", forKey: "settingsPane")
 
         NSApp.appearance = nil

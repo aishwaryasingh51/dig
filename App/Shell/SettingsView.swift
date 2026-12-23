@@ -40,10 +40,14 @@ private struct GeneralPane: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent("Command") {
-                    Text(runtime.source?.executable.path(percentEncoded: false) ?? "Not found")
-                        .font(.callout.monospaced())
-                        .textSelection(.enabled)
+                LabeledContent("Location") {
+                    if let source = runtime.source {
+                        Text(source.executable.deletingLastPathComponent().path(percentEncoded: false).abbreviatingHome)
+                            .font(.callout.monospaced())
+                            .textSelection(.enabled)
+                    } else {
+                        Text("Not found")
+                    }
                 }
                 LabeledContent("Installed by") {
                     Text(runtime.source.map { $0.isManaged ? "dig" : "Homebrew or another installer" } ?? "—")
@@ -74,13 +78,19 @@ private struct GeneralPane: View {
             }
 
             Section("This Mac") {
-                LabeledContent("Hardware", value: DeviceCapability.current.summary)
+                LabeledContent("Hardware", value: hardwareSummary)
                 LabeledContent("Dashboard refresh") {
-                    Text("Every \(DeviceCapability.current.statusInterval.components.seconds)s in Burrow, 5s in the menu bar")
+                    Text("Every \(DeviceCapability.current.statusInterval.components.seconds)s in Burrow, \(MenuBarMonitor.idleInterval.components.seconds)s in the menu bar")
                 }
             }
         }
         .formStyle(.grouped)
+    }
+
+    private var hardwareSummary: String {
+        let cap = DeviceCapability.current
+        let gb = cap.physicalMemory / 1_073_741_824
+        return "\(cap.topology.summary) · \(gb) GB · \(cap.gpuName)"
     }
 }
 

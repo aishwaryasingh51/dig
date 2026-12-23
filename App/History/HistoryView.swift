@@ -56,6 +56,7 @@ struct HistoryView: View {
     let client: MoleClient
     @State private var model: HistoryModel
     @State private var showing: Page = .sessions
+    @State private var selectedDeletions: Set<HistoryLog.Deletion.ID> = []
 
     enum Page: String, CaseIterable {
         case sessions = "Sessions"
@@ -81,6 +82,8 @@ struct HistoryView: View {
         .navigationTitle("History")
         .navigationSubtitle(subtitle)
         .task { await model.load() }
+        .onChange(of: showing) { selectedDeletions.removeAll() }
+        .onChange(of: model.phase) { if model.phase == .loading { selectedDeletions.removeAll() } }
         .toolbar { toolbar }
         .focusedSceneValue(\.sectionActions, [
             SectionAction(title: "Refresh", kind: .refresh, isEnabled: model.phase != .loading) {
@@ -137,6 +140,7 @@ struct HistoryView: View {
                 Label("Refresh", systemImage: "arrow.clockwise")
             }
             .help("Read the history again (⌘R)")
+            .disabled(model.phase == .loading)
         }
     }
 
@@ -215,7 +219,7 @@ struct HistoryView: View {
     /// Every removal says whether it can still be put back — this is the only
     /// place a person can find that out.
     private func removed(_ log: HistoryLog) -> some View {
-        Table(log.deletions) {
+        Table(log.deletions, selection: $selectedDeletions) {
             TableColumn("Name") { deletion in
                 Text(URL(filePath: deletion.path).lastPathComponent)
                     .lineLimit(1)
@@ -252,6 +256,27 @@ struct HistoryView: View {
                     .help(deletion.path)
             }
             .width(min: 120)
+        }
+        .contextMenu(forSelectionType: HistoryLog.Deletion.ID.self) { ids in
+            let chosen = log.deletions.filter { ids.contains($0.id) }
+            if !chosen.isEmpty {
+                let existing = chosen.map(\.path).filter { FileManager.default.fileExists(atPath: $0) }
+                Button("Show in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting(existing.map { URL(filePath: $0) })
+                }
+                .disabled(existing.isEmpty)
+                Button(chosen.count == 1 ? "Copy Path" : "Copy Paths") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(chosen.map(\.path).joined(separator: "\n"), forType: .string)
+                }
+            }
+        } primaryAction: { ids in
+            let existing = log.deletions
+                .filter { ids.contains($0.id) && FileManager.default.fileExists(atPath: $0.path) }
+                .map { URL(filePath: $0.path) }
+            if !existing.isEmpty {
+                NSWorkspace.shared.activateFileViewerSelecting(existing)
+            }
         }
     }
 

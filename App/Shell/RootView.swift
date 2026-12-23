@@ -85,16 +85,19 @@ struct RootView: View {
                     }
                 }
             }
+            .listStyle(.sidebar)
             .navigationSplitViewColumnWidth(min: 190, ideal: 215, max: 280)
         } detail: {
             detail
                 .frame(minWidth: 640, minHeight: 480)
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    if let recovery = models.recovery {
-                        RecoveryBanner(recovery: recovery) { models.dismissRecovery() }
-                    }
-                    if models.isUntestedVersion, let version = models.cliVersion {
-                        UntestedVersionNotice(version: version)
+                    VStack(spacing: 0) {
+                        if let recovery = models.recovery {
+                            RecoveryBanner(recovery: recovery) { models.dismissRecovery() }
+                        }
+                        if models.isUntestedVersion, let version = models.cliVersion {
+                            UntestedVersionNotice(version: version)
+                        }
                     }
                 }
         }
