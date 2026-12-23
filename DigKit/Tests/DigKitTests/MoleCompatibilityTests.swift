@@ -5,11 +5,12 @@ import Testing
 struct MoleCompatibilityTests {
     @Test("patch releases of a tested series count as tested")
     func series() {
-        #expect(MoleCompatibility.isTested("1.71.0"))
-        #expect(MoleCompatibility.isTested("1.71.4"))
+        #expect(MoleCompatibility.isTested("1.78.0"))
+        #expect(MoleCompatibility.isTested("1.78.4"))
         #expect(!MoleCompatibility.isTested("1.48.1"))
-        #expect(!MoleCompatibility.isTested("1.72.0"))
-        #expect(!MoleCompatibility.isTested("1.710.0"))
+        #expect(!MoleCompatibility.isTested("1.79.0"))
+        #expect(!MoleCompatibility.isTested("1.71.0"))
+        #expect(!MoleCompatibility.isTested("1.780.0"))
         #expect(!MoleCompatibility.isTested(""))
     }
 

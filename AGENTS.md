@@ -189,7 +189,11 @@ modification.
 **Mole treats an existing whitelist file as the complete set** (replacement
 semantics, Mole ≥1.7.5): the moment the file exists, `DEFAULT_WHITELIST_PATTERNS`
 — Playwright, Cypress, Gradle, Ollama models, JetBrains, `Mobile Documents*` —
-stop applying. So when no file exists, dig must write Mole's *effective* set
+stop applying. (Mole 1.78 split the defaults: `SAFETY_WHITELIST_PATTERNS` — font
+registry, Spotlight, CloudKit, pdm, renv… — merge into every file and cannot be
+removed, while `FINDER_METADATA` and `DS_STORE` are optional rows that a file
+without the `# mole_whitelist_format=2` header gets added back, and Playwright's
+default is the exact `ms-playwright` folder, not `ms-playwright*`.) So when no file exists, dig must write Mole's *effective* set
 (`MoleWhitelist.saved(.clean)`, which returns the defaults) above its block via
 `baseline:`, and must not create the file at all when nothing is deselected.
 `defaultsSurviveManagedBlock` in `WhitelistLiveTests` fails without this.
@@ -197,11 +201,20 @@ A missing backup must never be restored as an empty file — strip the block.
 Handle the file as **bytes**, and fail if an existing file cannot be read:
 treating unreadable as empty once ran a clean with only dig's block in force
 and then "restored" the user's file to nothing. Write through a **symlinked**
-whitelist (Stow dotfiles), never over the link.
+whitelist (Stow dotfiles), never over the link, and keep its permission mode
+(an atomic write would otherwise reset a 0600 file).
 
 Use the scoped `withProtectedPaths(_:baseline:_:)` API; never add a begin/end pair a
 caller could forget to close. `recover()` must run before anything else reads or
 writes the whitelist — it is called from `RuntimeState.resolve()`.
+
+`WhitelistMatch.protects` is a port of 1.78's `is_path_whitelisted`, checked
+against Mole by a pattern × target grid in `WhitelistMatchTests`: ASCII
+case-insensitive, `?`/`[`/mid-path `*`/`**` matched folder by folder (a match keeps
+the path, what is under it and its ancestors), a lone trailing `*` is a prefix
+match that crosses `/`. `rejectionReason` also refuses entries Mole would trim
+or rewrite on load (leading/trailing spaces, a literal `$HOME`). `whitelist-save`
+exits 4 when Mole's save fails — never report "saved" over a failed write.
 
 ### 3a. Selection is tracked as deselections
 
@@ -248,7 +261,7 @@ this by deriving a delete list from the parser.
 Where dig removes anything itself (Purge, Installers), the bridge calls Mole's
 **`mole_delete`** with `MOLE_DELETE_MODE=trash`, which moves to the Trash via
 `/usr/bin/trash` and *refuses* a permanent delete if the Trash is unavailable.
-**Never `safe_remove`**: in Mole 1.71 it ends in `rm -rf` and ignores
+**Never `safe_remove`**: in Mole 1.71–1.78 it ends in `rm -rf` and ignores
 `MOLE_DELETE_MODE` — dig used it and deleted permanently while the UI said
 "Move to Trash". `removalIsRecoverable` asserts the file *arrives* in a trash
 dir (via Mole's `MOLE_TEST_TRASH_DIR`), not merely that it is gone; "gone" is
@@ -331,7 +344,7 @@ bring it back. Administrator access goes through `AdminAccess`.
 - **`analyze` needs its flag before the path.** `mo analyze --json ~/Documents`
   works. `mo analyze ~/Documents --json` prints nothing — Go's `flag` package
   stops parsing at the first non-flag argument.
-- **`uninstall` refuses to confirm without a real terminal** (Mole 1.71+): "a
+- **`uninstall` refuses to confirm without a real terminal** (Mole 1.71+, unchanged in 1.78): "a
   script or agent could confirm an uninstall nobody reviewed. Only a real
   terminal may answer." Piping `"y\n"` removes nothing, and faking a TTY is
   not the answer. dig uninstalls **in-app** (the owner requires it; Terminal
@@ -381,7 +394,8 @@ bring it back. Administrator access goes through `AdminAccess`.
   typing Enter into a fake terminal.
 - **`MoleCompatibility.testedSeries`** lists the Mole releases dig is verified
   against; `MoleCompatibilityTests` fails when the installed CLI moves outside
-  it — re-run the live suites and re-audit before widening it.
+  it — re-run the live suites and re-audit before widening it. It is `["1.78"]`;
+  1.71 was dropped because the whitelist tests now encode 1.78's defaults.
 - **`purge` and `installer` are TUI-locked** — paginated menus on `/dev/tty`,
   no `--json`, no `--yes`. dig enumerates them via the bridge and removes with
   `mole_delete`. Uninstall is the only other place dig removes files itself,
@@ -396,7 +410,7 @@ bring it back. Administrator access goes through `AdminAccess`.
 - **The two scripts guard `main` with different variables.** `purge.sh` uses
   `MOLE_SKIP_MAIN`; `installer.sh` uses `MOLE_TEST_MODE`. Sourcing either with
   the wrong one runs the interactive UI.
-- **Bridge scan output is NUL-separated** (`<kb>\t<path>\0`). Mole 1.71's
+- **Bridge scan output is NUL-separated** (`<kb>\t<path>\0`). Mole 1.71+'s
   `scan_all_installers` itself emits NUL-separated paths; reading them as lines
   returned nothing, and under `pipefail` a `grep -v '^$'` with no match failed
   the whole scan. Never put `grep` in a bridge pipeline that may legitimately

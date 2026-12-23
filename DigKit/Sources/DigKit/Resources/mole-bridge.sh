@@ -190,7 +190,7 @@ installer-scan)
         echo "scan_all_installers unavailable" >&2
         exit 3
     }
-    # Mole 1.71 prints NUL-separated paths. (Reading them as lines with
+    # Mole 1.71+ prints NUL-separated paths. (Reading them as lines with
     # `grep -v '^$'` returned nothing, and under pipefail grep's "no match"
     # exit failed the whole scan.)
     scan_all_installers 2>/dev/null | sort -zu | emit_with_sizes
