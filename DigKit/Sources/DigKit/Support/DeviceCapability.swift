@@ -106,6 +106,6 @@ public struct DeviceCapability: Sendable, Equatable {
     /// Human summary for the settings screen.
     public var summary: String {
         let gb = physicalMemory / 1_073_741_824
-        return "\(topology.summary) · \(gb) GB · \(gpuName) · \(tier)"
+        return "\(topology.summary) · \(gb) GB · \(gpuName)"
     }
 }
