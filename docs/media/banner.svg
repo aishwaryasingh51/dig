@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 300" width="1280" height="300" role="img" aria-labelledby="t d">
+  <title id="t">dig — Native macOS cleanup, analysis, and maintenance</title>
+  <desc id="d">Banner for dig, featuring the diagonal hand trowel Liquid Glass icon, wordmark, tagline, and platform badges.</desc>
+  <defs>
+    <clipPath id="cardClip">
+      <rect width="1280" height="300" rx="16"/>
+    </clipPath>
+    <clipPath id="squircleClip">
+      <rect x="498" y="40" width="112" height="112" rx="25"/>
+    </clipPath>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="3" cy="3" r="1" fill="#2A201A"/>
+    </pattern>
+    <radialGradient id="glowL" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#C96D3E" stop-opacity="0.24"/>
+      <stop offset="1" stop-color="#C96D3E" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowR" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#E6A26B" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#E6A26B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="iconBg" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#D98A54"/>
+      <stop offset="1" stop-color="#9E4F2D"/>
+    </linearGradient>
+    <linearGradient id="iconRim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.45"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.22"/>
+    </linearGradient>
+    <linearGradient id="wordmark" x1="0" y1="0" x2="1" y2="0.2">
+      <stop offset="0" stop-color="#F5E9DF"/>
+      <stop offset="0.55" stop-color="#E6A26B"/>
+      <stop offset="1" stop-color="#C96D3E"/>
+    </linearGradient>
+    <linearGradient id="rule" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#C96D3E" stop-opacity="0"/>
+      <stop offset="0.22" stop-color="#C96D3E"/>
+      <stop offset="0.5" stop-color="#E6A26B"/>
+      <stop offset="0.78" stop-color="#C96D3E"/>
+      <stop offset="1" stop-color="#C96D3E" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="iconShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#000000" flood-opacity="0.45"/>
+    </filter>
+    <filter id="trowelShadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#1E0C05" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+
+  <g clip-path="url(#cardClip)">
+    <rect width="1280" height="300" fill="#120E0B"/>
+    <rect width="1280" height="300" fill="url(#dots)" opacity="0.65"/>
+    <ellipse cx="440" cy="120" rx="380" ry="175" fill="url(#glowL)"/>
+    <ellipse cx="840" cy="130" rx="380" ry="175" fill="url(#glowR)"/>
+
+    <!-- Hand Trowel App Icon (112x112 squircle) -->
+    <g filter="url(#iconShadow)">
+      <g clip-path="url(#squircleClip)">
+        <rect x="498" y="40" width="112" height="112" rx="25" fill="url(#iconBg)"/>
+        <g transform="translate(498 40) scale(0.109375)">
+          <!-- Cleared Arc -->
+          <path d="M 165,765 C 245,860 390,905 565,865 C 670,840 755,785 815,720 C 740,775 630,815 510,825 C 365,838 245,805 165,765 Z" fill="#F7DBC2" fill-opacity="0.65"/>
+          <!-- Trowel Group -->
+          <g filter="url(#trowelShadow)">
+            <!-- Handle -->
+            <g transform="rotate(42 512 512)">
+              <path d="M 470,136 C 452,136 442,152 444,174 L 464,348 L 560,348 L 580,174 C 582,152 572,136 554,136 Z" fill="#5B2714"/>
+            </g>
+            <!-- Neck -->
+            <g transform="rotate(42 512 512)">
+              <path d="M 480,372 L 544,372 L 552,448 L 472,448 Z" fill="#C7B6AC"/>
+            </g>
+            <!-- Blade -->
+            <g transform="rotate(42 512 512)">
+              <path d="M 414,432 C 370,432 346,456 346,500 L 346,596 C 346,725 426,828 500,878 C 507,883 517,883 524,878 C 598,828 678,725 678,596 L 678,500 C 678,456 654,432 610,432 Z" fill="#F4EBE3"/>
+            </g>
+            <!-- Blade Ridge -->
+            <g transform="rotate(42 512 512)">
+              <path d="M 414,432 C 370,432 346,456 346,500 L 346,596 C 346,725 426,828 500,878 C 504,881 508,882 512,882 L 512,432 Z" fill="#FFFBF7" fill-opacity="0.28"/>
+            </g>
+            <!-- Collar -->
+            <g transform="rotate(42 512 512)">
+              <rect x="462" y="340" width="100" height="44" rx="16" ry="16" fill="#D59452"/>
+            </g>
+          </g>
+        </g>
+      </g>
+      <rect x="498.75" y="40.75" width="110.5" height="110.5" rx="24.5" fill="none" stroke="url(#iconRim)" stroke-width="1.5"/>
+    </g>
+
+    <!-- Wordmark -->
+    <text x="636" y="130" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif" font-size="104" font-weight="800" letter-spacing="-3" fill="url(#wordmark)">dig</text>
+
+    <!-- Copper Rule -->
+    <rect x="340" y="176" width="600" height="1.5" fill="url(#rule)"/>
+
+    <!-- Tagline -->
+    <text x="640" y="212" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif" font-size="19" font-weight="500" fill="#EFE6DD" letter-spacing="0.25">Native macOS cleanup, analysis, and maintenance — powered by Mole.</text>
+
+    <!-- Pill Badges -->
+    <g font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif" font-size="13" font-weight="600" text-anchor="middle">
+      <g transform="translate(412 242)">
+        <rect width="108" height="28" rx="14" fill="#1C1511" stroke="#3A2A20"/>
+        <text x="54" y="18.5" fill="#E6A26B">macOS 26+</text>
+      </g>
+      <g transform="translate(534 242)">
+        <rect width="92" height="28" rx="14" fill="#1C1511" stroke="#3A2A20"/>
+        <text x="46" y="18.5" fill="#F5E9DF">SwiftUI</text>
+      </g>
+      <g transform="translate(640 242)">
+        <rect width="118" height="28" rx="14" fill="#1C1511" stroke="#3A2A20"/>
+        <text x="59" y="18.5" fill="#D98A54">Liquid Glass</text>
+      </g>
+      <g transform="translate(772 242)">
+        <rect width="96" height="28" rx="14" fill="#1C1511" stroke="#3A2A20"/>
+        <text x="48" y="18.5" fill="#C4B3A4">GPL-3.0</text>
+      </g>
+    </g>
+  </g>
+  <rect x="0.5" y="0.5" width="1279" height="299" rx="15.5" fill="none" stroke="#2A201A"/>
+</svg>
