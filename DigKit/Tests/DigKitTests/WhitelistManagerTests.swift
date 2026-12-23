@@ -68,6 +68,22 @@ struct WhitelistManagerTests {
         #expect(sandbox.readWhitelist() == original)
     }
 
+    @Test("the file's permission mode survives the round trip")
+    func preservesMode() async throws {
+        let sandbox = try Sandbox()
+        try sandbox.writeWhitelist("# mine\n/keep/this\n")
+        let path = sandbox.whitelist.path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
+
+        var during: NSNumber?
+        try await sandbox.manager.withProtectedPaths(["/tmp/a"]) {
+            during = try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? NSNumber
+        }
+        let after = try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? NSNumber
+        #expect(during?.intValue == 0o600, "while dig's block is in force")
+        #expect(after?.intValue == 0o600, "after the restore")
+    }
+
     @Test("paths really are protected while the body runs")
     func protectsDuringBody() async throws {
         let sandbox = try Sandbox()

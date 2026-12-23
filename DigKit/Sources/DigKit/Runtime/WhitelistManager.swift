@@ -172,7 +172,22 @@ public struct WhitelistManager: Sendable {
         // file being created, or creating it would switch them off.
         let base = session.originalExisted ? original : Data(Self.baselineText(baseline).utf8)
 
-        try Self.compose(original: base, protecting: paths).write(to: fileURL, options: .atomic)
+        try writePreservingMode(Self.compose(original: base, protecting: paths), to: fileURL)
+    }
+
+    /// Atomic write that keeps the file's permission mode. A replace-by-rename
+    /// gives the new file default permissions, which would silently loosen a
+    /// whitelist the user had set to 0600. The mode is read from the real file
+    /// behind any symlink, and applied before anything else can read it.
+    private func writePreservingMode(_ data: Data, to url: URL) throws {
+        let target = url.resolvingSymlinksInPath()
+        let mode = (try? FileManager.default.attributesOfItem(atPath: target.path(percentEncoded: false)))?[.posixPermissions]
+        try data.write(to: url, options: .atomic)
+        if let mode {
+            try FileManager.default.setAttributes(
+                [.posixPermissions: mode], ofItemAtPath: url.resolvingSymlinksInPath().path(percentEncoded: false)
+            )
+        }
     }
 
     private func end(session: Session) throws {
@@ -189,7 +204,7 @@ public struct WhitelistManager: Sendable {
                 try stripManagedBlock()
                 return
             }
-            try backup.write(to: fileURL, options: .atomic)
+            try writePreservingMode(backup, to: fileURL)
         } else {
             // The user had no whitelist before dig ran. Leaving an empty file
             // behind would be a visible, if harmless, change to their config.
@@ -206,7 +221,7 @@ public struct WhitelistManager: Sendable {
         if cleaned.allSatisfy({ $0 == 0x0A || $0 == 0x20 || $0 == 0x09 || $0 == 0x0D }) {
             try? FileManager.default.removeItem(at: fileURL)
         } else {
-            try cleaned.write(to: fileURL, options: .atomic)
+            try writePreservingMode(cleaned, to: fileURL)
         }
     }
 

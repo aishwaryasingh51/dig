@@ -126,7 +126,9 @@ struct MoleWhitelistTests {
     @Test("hand-edited entries survive a load, so a save cannot silently drop them")
     func preservesCustomEntries() async throws {
         let sandbox = try Sandbox()
-        try "# Mole Whitelist\n~/some/hand/edited/path\n"
+        // Format 2 header: a file without one is read as pre-split and gets the
+        // Finder-metadata and .DS_Store rows added back (Mole >= 1.78).
+        try "# Mole Whitelist\n# mole_whitelist_format=2\n~/some/hand/edited/path\n"
             .write(to: sandbox.cleanConfig, atomically: true, encoding: .utf8)
 
         let loaded = try await sandbox.whitelist.saved(.clean)
@@ -205,7 +207,7 @@ struct MoleWhitelistTests {
         try await sandbox.whitelist.save(["~/Library/Caches/Mine/*"], mode: .clean)
 
         let mandatory = try await sandbox.whitelist.alwaysProtected(.clean)
-        #expect(mandatory.contains("FINDER_METADATA"))
+        #expect(!mandatory.contains("FINDER_METADATA"), "optional since format 2, so it is not locked")
         #expect(mandatory.contains { $0.hasPrefix("~/Library/Caches/") }, "contracted to ~ form")
         #expect(try await sandbox.whitelist.saved(.clean) == ["~/Library/Caches/Mine/*"])
         #expect(try await sandbox.whitelist.alwaysProtected(.optimize).isEmpty)
@@ -216,7 +218,8 @@ struct MoleWhitelistTests {
         let sandbox = try Sandbox()
         #expect(!sandbox.whitelist.hasSavedFile(.clean))
         let saved = try await sandbox.whitelist.saved(.clean)
-        #expect(saved.contains("~/Library/Caches/ms-playwright*"))
+        #expect(saved.contains("~/Library/Caches/ms-playwright"), "exact root since Mole 1.78")
+        #expect(!saved.contains("~/Library/Caches/ms-playwright*"))
         #expect(saved.allSatisfy { !$0.hasPrefix(sandbox.home.path(percentEncoded: false)) },
                 "absolute home paths must be contracted, or items show unticked")
     }
