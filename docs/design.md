@@ -208,6 +208,8 @@ Clean, Apps, Purge and Installers can remove files. They follow one shape:
    and leaves the 10 failures selected.
 7. **Say whether it is recoverable**, every time: Clean is permanent; Purge,
    Installers and Apps go to the Trash unless the person chooses otherwise.
+   One exception: a Homebrew app is deleted by Homebrew even then. Say so with
+   the warning icon, and label the button "Uninstall", never "Move to Trash".
 
 The primary action is `.borderedProminent` in the accent colour; the
 confirmation's destructive button carries `role: .destructive`, which the

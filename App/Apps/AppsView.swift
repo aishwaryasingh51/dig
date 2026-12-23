@@ -167,7 +167,9 @@ private struct RemovalSheet: View {
                 header(name: plan.appName, path: plan.appPath)
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text(plan.mode == .trash ? "Moving to the Trash…" : "Deleting…").foregroundStyle(.secondary)
+                    Text(plan.mode == .permanent ? "Deleting…"
+                         : plan.removedByHomebrew ? "Uninstalling…" : "Moving to the Trash…")
+                        .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, minHeight: 160)
 
@@ -261,16 +263,22 @@ private struct RemovalSheet: View {
                     .font(.callout)
             }
 
-            Toggle("Delete permanently instead of moving to the Trash", isOn: $model.permanentDelete)
+            Toggle(plan.removedByHomebrew
+                   ? "Delete its other files permanently too"
+                   : "Delete permanently instead of moving to the Trash",
+                   isOn: $model.permanentDelete)
                 .toggleStyle(.checkbox)
 
             Label {
                 Text(model.permanentDelete
                      ? "These will be deleted outright. They can’t be put back."
+                     : plan.removedByHomebrew
+                     ? "Homebrew deletes the app itself, so it can’t be put back. Its other files move to the Trash, so you can put them back until you empty it."
                      : "These move to the Trash, so you can put them back until you empty it.")
             } icon: {
-                Image(systemName: model.permanentDelete ? "exclamationmark.triangle.fill" : "trash")
-                    .foregroundStyle(model.permanentDelete ? .red : .secondary)
+                let warns = model.permanentDelete || plan.removedByHomebrew
+                Image(systemName: warns ? "exclamationmark.triangle.fill" : "trash")
+                    .foregroundStyle(warns ? .red : .secondary)
             }
             .font(.callout)
 
@@ -288,7 +296,8 @@ private struct RemovalSheet: View {
                 Spacer()
                 Button("Cancel") { model.cancelRemoval() }
                     .keyboardShortcut(.cancelAction)
-                Button(model.permanentDelete ? "Delete Permanently" : "Move to Trash", role: .destructive) {
+                Button(model.permanentDelete ? "Delete Permanently"
+                       : plan.removedByHomebrew ? "Uninstall" : "Move to Trash", role: .destructive) {
                     model.confirmRemoval()
                 }
                 .buttonStyle(.borderedProminent)
@@ -304,9 +313,11 @@ private struct RemovalSheet: View {
     private func done(_ plan: AppUninstaller.Plan, _ outcome: AppUninstaller.Outcome) -> some View {
         title(outcome.succeeded ? "Uninstalled \(plan.appName)" : "Couldn’t Uninstall \(plan.appName)")
         if outcome.succeeded {
-            Text(plan.mode == .trash
-                 ? "\(ByteString.format(outcome.bytes)) moved to the Trash. Empty the Trash to free the space."
-                 : "\(ByteString.format(outcome.bytes)) deleted.")
+            Text(plan.mode == .permanent
+                 ? "\(ByteString.format(outcome.bytes)) deleted."
+                 : plan.removedByHomebrew
+                 ? "\(ByteString.format(outcome.bytes)) removed. The app was deleted and can’t be put back. Its other files are in the Trash; empty it to free their space."
+                 : "\(ByteString.format(outcome.bytes)) moved to the Trash. Empty the Trash to free the space.")
                 .foregroundStyle(.secondary)
         }
         ForEach(outcome.failures, id: \.app) { failure in

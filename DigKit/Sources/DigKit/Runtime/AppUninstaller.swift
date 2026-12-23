@@ -16,7 +16,8 @@ import Foundation
 public struct AppUninstaller: Sendable {
 
     public enum Mode: String, Sendable {
-        /// Mole's default: the app and its files go to the Trash.
+        /// Mole's default: the app and its files go to the Trash, except a
+        /// Homebrew cask's app (``Plan/removedByHomebrew``).
         case trash
         /// `--permanent`.
         case permanent
@@ -44,6 +45,9 @@ public struct AppUninstaller: Sendable {
         public var isRunning = false
         /// Mole needs administrator access: a system-owned app, or a Homebrew cask.
         public var needsAdmin = false
+        /// A Homebrew cask: Homebrew deletes the app itself permanently, whatever
+        /// ``mode`` says. Only its other files follow the mode.
+        public var removedByHomebrew = false
         /// The app ships its own uninstaller, named by vendor; Mole will not remove it.
         public var officialUninstaller: String?
         /// Mole cannot remove it safely from where it is installed.
@@ -128,7 +132,9 @@ public struct AppUninstaller: Sendable {
             case "system": plan.systemKept.append(value)
             case "note": plan.notes.append(value)
             case "running": plan.isRunning = true
-            case "admin": plan.needsAdmin = true
+            case "admin":
+                plan.needsAdmin = true
+                plan.removedByHomebrew = value == "homebrew"
             case "blocked": plan.officialUninstaller = value
             case "manual": plan.cannotRemoveSafely = true
             case "plan": plan.fingerprint = value
