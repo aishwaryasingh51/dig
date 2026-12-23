@@ -121,6 +121,12 @@ Settings opens through the app menu's item: SwiftUI ignores the old
 `scripts/install-local.sh` builds Release, signs with the local identity and
 installs to `/Applications`.
 
+`scripts/package-release.sh` builds the download: `build/release/dig-<version>.zip`
+plus its `.sha256`. It signs **ad hoc** (no notarisation) on purpose, because the
+only local certificate embeds a personal email address that must not be
+published. It fails if the signature names an identity or any file in the app
+contains the home folder path; do not weaken either check.
+
 **`xcode-select` on this machine points at CommandLineTools, not Xcode.** Every
 `xcodebuild` invocation needs `DEVELOPER_DIR`, or fix it once with
 `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer` (needs your
@@ -395,6 +401,11 @@ bring it back. Administrator access goes through `AdminAccess`.
     one (`sudo -n true` fails) the bridge refuses rather than letting Mole
     open its own GUI password dialog (titled "Mole").
   Re-check the overridden functions' contracts on every Mole update.
+  - **Homebrew casks are not recoverable, even in Trash mode.** Mole runs
+    `brew uninstall --cask` (no zap), which deletes the app bundle permanently;
+    only the leftovers Mole removes itself follow the mode. The plan says so
+    with `admin … homebrew` (`Plan.removedByHomebrew`), and the sheet must not
+    promise the Trash for the app. An exception to invariant 5's "Trash" wording.
 - **`sudo` without a terminal** keys its cached approval to the calling
   process, not a terminal, so each `sudo` Mole runs from a subshell would ask
   again. With no tty at all, Mole's `request_sudo_access` falls into a GUI

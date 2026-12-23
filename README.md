@@ -18,6 +18,7 @@
 [**Quickstart**](#quickstart) ·
 [**Safety**](#safety-model) ·
 [**Architecture**](#how-it-fits-together) ·
+[**Changelog**](CHANGELOG.md) ·
 [**Status**](docs/progress.md)
 
 </div>
@@ -37,7 +38,7 @@ dig never decides what to clean. Where Mole cannot be driven without a terminal,
 | | **Mole CLI** | **dig** |
 |---|---|---|
 | Interface | Terminal commands and menus | Native SwiftUI window, menu bar readout, Actions menu |
-| Clean | `mo clean`, review by dry run | Every candidate listed with sizes; untick what you want to keep, then clean |
+| Clean | `mo clean`, review by dry run | Candidates listed with sizes (items with unusual names counted separately); untick what you want to keep, then clean |
 | Purge and Installers | Paginated menu on the terminal | Per-item selection, removed to the Trash |
 | Uninstall | Confirms only at a real terminal | Reviewed in dig's own sheet against Mole's plan, bound to that plan |
 | Analyze | Terminal view | Disk treemap where area is size |
@@ -51,7 +52,7 @@ Parity is the bar: every user-facing Mole command that can be driven safely is r
 | Section | What it does |
 |---|---|
 | **Burrow** | Live dashboard: processor, memory, disk, network, battery, busiest processes |
-| **Clean** | Preview every cache Mole would remove, untick what you want to keep, then clean |
+| **Clean** | Preview the caches Mole would remove, untick what you want to keep, then clean |
 | **Purge** | Build artifacts in your project folders: `node_modules`, `.build`, `target` and the rest of Mole's list |
 | **Installers** | Leftover `.dmg`, `.pkg`, `.iso`, `.xip` and installer `.zip` files |
 | **Apps** | Installed apps with sizes; review what goes, then uninstall in the app |
@@ -67,7 +68,7 @@ Light and dark follow your GitHub theme. Purge, Installers, Apps and Analyze are
 | Clean | Optimize |
 |:---:|:---:|
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/clean-dark.png"><img src="docs/media/clean-light.png" alt="dig Clean Review screen listing cache and temporary file candidates with checkboxes and sizes" width="420"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/optimize-dark.png"><img src="docs/media/optimize-light.png" alt="dig Optimize screen showing a dry-run preview of macOS maintenance and optimization tasks" width="420"></picture> |
-| Review every cache and cleanup candidate before confirming a permanent clean. | Preview system optimization tasks before running them in-app. |
+| Review cache and cleanup candidates before confirming a permanent clean. | Preview system optimization tasks before running them in-app. |
 
 | History | Maintenance |
 |:---:|:---:|
@@ -89,15 +90,34 @@ dig uses Liquid Glass unconditionally: glass toolbars and controls, a single cla
 
 ## Quickstart
 
-**Requirements:** macOS 26 (Tahoe) or later, Apple silicon (M1 or newer, no Intel build), Xcode 26 or newer to build, and Mole: `brew install mole`. dig is verified against Mole 1.78 and says so when the installed version is outside that series.
+**Requirements:** macOS 26 (Tahoe) or later, Apple silicon (M1 or newer, no Intel build), and Mole: `brew install mole`. dig is verified against Mole 1.78 and says so when the installed version is outside that series. Xcode 26 or newer is only needed if building from source.
+
+### Download
+
+Download `dig-1.0.zip` (and `dig-1.0.zip.sha256`) from the [Releases](https://github.com/aishwaryasingh51/dig/releases) page, then extract `dig.app` to `/Applications` (or double-click in Finder and drag `dig.app` to Applications). If you are upgrading from an earlier build, quit dig and remove the old `/Applications/dig.app` first — `ditto` merges into an existing app bundle rather than replacing it:
+
+```bash
+brew install mole
+shasum -a 256 -c dig-1.0.zip.sha256   # optional integrity check
+rm -rf /Applications/dig.app           # if upgrading from an earlier build
+ditto -x -k dig-1.0.zip /Applications/
+```
+
+The release download is **ad-hoc signed and not notarised** (dig is not on the Mac App Store), so macOS blocks the first open. Allow it via **System Settings → Privacy & Security → Open Anyway**. If macOS instead reports that *"dig" is damaged and can't be opened* without offering **Open Anyway**, run:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/dig.app
+```
+
+See the [Changelog](CHANGELOG.md) for release notes and known limits.
+
+### Build from source
 
 ```bash
 git clone https://github.com/aishwaryasingh51/dig && cd dig
 brew install mole
 scripts/install-local.sh    # Release build, signed with your local identity, installed to /Applications
 ```
-
-dig is not notarised or on the Mac App Store, so you build it yourself.
 
 <details>
 <summary>Build, test and development notes</summary>
@@ -128,14 +148,14 @@ Working notes, invariants and CLI quirks are in [AGENTS.md](AGENTS.md).
 dig deletes files, so the rules are explicit and each one is tested.
 
 - **Clean deletes permanently.** That is how `mo clean` works, and dig cannot change it. A confirmation says so before every clean.
-- **Purge, Installers and uninstall go to the Trash** (uninstall can be made permanent with an explicit opt-in). dig calls Mole's `mole_delete` in trash mode, which refuses a permanent delete if the Trash is unavailable. A test checks that the file *arrives* in a trash folder, not merely that it is gone.
+- **Purge, Installers and uninstall go to the Trash** (uninstall can be made permanent with an explicit opt-in). dig calls Mole's `mole_delete` in trash mode, which refuses a permanent delete if the Trash is unavailable. Exception: the app itself, if installed with Homebrew, is removed by Homebrew and cannot be put back. A test checks that the file *arrives* in a trash folder, not merely that it is gone.
 - **Unticked means protected.** dig keeps the paths you unticked, never a list to delete, and hands them to Mole as its own whitelist. Mole then keeps everything under a kept folder, and dig shows that wider set rather than just what you clicked.
 - **The whitelist round-trip is crash-safe.** The file is backed up byte for byte, a recovery lock is dropped, and your file is restored when the clean ends. If dig dies mid-clean, the next launch restores it. A symlinked file (Stow dotfiles) is written through, not replaced.
 - **Purge checks what is in use before deleting.** Removals are re-checked with Mole's own protection test (in use, LaunchAgents, authored content) and refused with a plain-English reason. If that check is unavailable, removal fails closed.
 - **Mistakes lean toward under-cleaning.** A line the parser cannot read is dropped, so Mole cleans it exactly as plain `mo clean` would. A failed scan reports a failure, never "nothing found".
 - **Uninstall is bound to the plan you reviewed.** The sheet shows Mole's plan with a checksum, and the run refuses if anything has changed since. Personal data stays opt-in, one checkbox per path.
 - **Quitting never orphans an operation.** dig cancels, and waits for the whitelist to be restored, before it exits. Only one disk-changing operation runs at a time.
-- **Nothing runs in Terminal.** Administrator access is granted once in dig, through macOS's own Touch ID or password dialog, and covers every `sudo` inside that run.
+- **Nothing runs in Terminal.** Administrator access is granted once in dig, using Touch ID through macOS's dialog, or your password typed into dig, and covers every `sudo` inside that run.
 - **dig never defines what to clean.** Target lists, search paths, exclusions and age rules all belong to Mole. A test parses Mole's purge target list out of its source and fails if dig's copy diverges.
 
 The full invariants, with the bugs that taught them, are in [AGENTS.md](AGENTS.md).
