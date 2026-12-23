@@ -204,6 +204,12 @@ and then "restored" the user's file to nothing. Write through a **symlinked**
 whitelist (Stow dotfiles), never over the link, and keep its permission mode
 (an atomic write would otherwise reset a 0600 file).
 
+`begin` never starts over an **unrestored** session: it runs `recover()` first and,
+if the sentinel survives, throws `unrestoredSession` without touching the backup
+(the old block in the file would otherwise be read as "the original" and the one
+good backup overwritten). The Clean lock therefore holds while
+`hasUnrestoredSession`; only a successful repair ("Try Repair Again") lifts it.
+
 Use the scoped `withProtectedPaths(_:baseline:_:)` API; never add a begin/end pair a
 caller could forget to close. `recover()` must run before anything else reads or
 writes the whitelist — it is called from `RuntimeState.resolve()`.
