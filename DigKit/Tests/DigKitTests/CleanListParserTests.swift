@@ -66,6 +66,7 @@ struct CleanListParserTests {
         let list = try realPreview()
 
         #expect(list.malformedLines == ["/Users/testuser/Library/Logs/mole", ",  # 0B"])
+        #expect(list.droppedItemCount == 1)
         #expect(list.allCandidates.allSatisfy { $0.path.hasPrefix("/") })
     }
 
@@ -146,6 +147,7 @@ struct CleanListParserTests {
         #expect(list.count == 1)
         #expect(list.allCandidates.first?.path == "/valid/path")
         #expect(list.malformedLines.count == 3)
+        #expect(list.droppedItemCount == 3)
     }
 
     // MARK: - Mole 1.71 annotations
@@ -250,6 +252,17 @@ struct CleanListParserTests {
             "/Users/x/Library/Caches/before", "/Users/x/Library/Caches/after",
         ])
         #expect(list.malformedLines == ["/Users/x/Library/Logs/mole", ",  # 0B"])
+        #expect(list.droppedItemCount == 1)
+    }
+
+    @Test("one ordinary malformed line plus one split pair is two items")
+    func mixedDroppedItemCount() {
+        let list = CleanListParser.parse(
+            "=== A ===\n/Users/x/a  # 1MB\n/Users/x/Logs/mole\n,  # 0B\n"
+            + "garbage line\n/Users/x/b  # 2MB\n"
+        )
+        #expect(list.malformedLines.count == 3)
+        #expect(list.droppedItemCount == 2)
     }
 
     @Test("a stray non-path line after a blank or comment does not drop the candidate above")

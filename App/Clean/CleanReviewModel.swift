@@ -195,7 +195,7 @@ final class CleanReviewModel {
     /// Candidates Mole listed that dig could not parse. Surfaced rather than
     /// hidden — an incomplete preview the user believes is complete is worse
     /// than an honest gap.
-    var unreadableLineCount: Int { list?.malformedLines.count ?? 0 }
+    var unreadableLineCount: Int { list?.droppedItemCount ?? 0 }
 
     var canClean: Bool {
         if case .reviewing = phase { return !isBlockedByRecovery && selectedCount > 0 && gate.isAvailable(to: .clean) }

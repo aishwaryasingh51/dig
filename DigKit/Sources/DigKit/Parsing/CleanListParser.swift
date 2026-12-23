@@ -39,6 +39,7 @@ public enum CleanListParser {
         var generatedAt: String?
         var categories: [CleanList.Category] = []
         var malformed: [String] = []
+        var droppedItems = 0
 
         var currentName: String?
         var currentCandidates: [CleanCandidate] = []
@@ -92,13 +93,18 @@ public enum CleanListParser {
                 if let head = precedingCandidate, !currentCandidates.isEmpty {
                     currentCandidates.removeLast()
                     malformed.append(head)
+                    malformed.append(line)
+                    droppedItems += 1  // head + tail are one item
+                    continue
                 }
                 malformed.append(line)
+                droppedItems += 1
                 continue
             }
 
             guard let (path, annotation) = splitSize(line), !path.isEmpty else {
                 malformed.append(line)
+                droppedItems += 1
                 continue
             }
             let note = parseAnnotation(annotation)
@@ -115,7 +121,8 @@ public enum CleanListParser {
         return CleanList(
             generatedAt: generatedAt,
             categories: categories,
-            malformedLines: malformed
+            malformedLines: malformed,
+            droppedItemCount: droppedItems
         )
     }
 

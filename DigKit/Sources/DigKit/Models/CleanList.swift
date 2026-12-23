@@ -43,6 +43,19 @@ public struct CleanList: Sendable {
     /// lines when a path contains a newline, and the orphaned tail lands here.
     /// See `CleanListParser` for why dropping them is the safe direction.
     public let malformedLines: [String]
+    /// How many *items* were not shown: a newline-split path is two raw lines
+    /// but one item. This, not `malformedLines.count`, is what the UI reports.
+    public let droppedItemCount: Int
+
+    public init(
+        generatedAt: String?, categories: [Category], malformedLines: [String],
+        droppedItemCount: Int? = nil
+    ) {
+        self.generatedAt = generatedAt
+        self.categories = categories
+        self.malformedLines = malformedLines
+        self.droppedItemCount = droppedItemCount ?? malformedLines.count
+    }
 
     public struct Category: Sendable, Identifiable, Hashable {
         public var id: String { name }
