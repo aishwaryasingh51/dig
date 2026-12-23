@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "'.codex/hooks/check-docs.sh'",
+            "command": "\"$(git rev-parse --show-toplevel)/.codex/hooks/check-docs.sh\"",
             "timeout": 15,
             "statusMessage": "Checking docs are current"
           }
