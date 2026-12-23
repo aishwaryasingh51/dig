@@ -148,6 +148,9 @@ final class AnalyzeModel {
             return
         }
 
+        // Never leave the previous folder's map up under the new folder's name:
+        // it would be clickable and drill into the wrong path.
+        result = nil
         phase = .scanning
         inFlight = Task { [weak self] in
             guard let self else { return }
