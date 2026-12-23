@@ -17,7 +17,7 @@ enum ErrorText {
                 return "dig couldn’t start its cleanup engine (\(detail)). Reinstalling it with “brew reinstall mole” usually fixes this."
             case .commandFailed(let code, let stderr):
                 let detail = lastMeaningfulLine(stderr)
-                return "That didn’t finish (error \(code))" + (detail.map { ": \($0)" } ?? ".")
+                return "That didn’t finish (error \(code))" + (detail.map { ": \($0.userFacing)" } ?? ".")
             case .malformedJSON:
                 return "dig’s cleanup engine replied in a form dig doesn’t understand — usually because it’s newer than this dig. Check for a dig update."
             }
@@ -28,7 +28,7 @@ enum ErrorText {
             case .bridgeMissing:
                 return "Part of dig is missing from the app. Reinstall dig."
             case .failed(let stderr):
-                return "The scan didn’t finish" + (lastMeaningfulLine(stderr).map { ": \($0)" } ?? ".") + " Try again."
+                return "The scan didn’t finish" + (lastMeaningfulLine(stderr).map { ": \($0.userFacing)" } ?? ".") + " Try again."
             }
         case let error as AppUninstaller.UninstallError:
             return error.description
@@ -37,7 +37,7 @@ enum ErrorText {
         case is CancellationError:
             return "Stopped."
         default:
-            return error.localizedDescription
+            return error.localizedDescription.userFacing
         }
     }
 

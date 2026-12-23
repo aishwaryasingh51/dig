@@ -92,7 +92,7 @@ public struct AppUninstaller: Sendable {
 
         public var description: String {
             switch self {
-            case .failed(let message): message
+            case .failed(let message): message.userFacing
             case .changedSinceReview: "What would be removed has changed since you reviewed it. Review it again."
             case .adminDenied: "Administrator access wasn’t granted, so nothing was removed."
             }
@@ -178,8 +178,8 @@ public struct AppUninstaller: Sendable {
                 let suggestion = parts.count > 2 ? parts[2] : ""
                 outcome.failures.append(Failure(
                     app: parts.first ?? value,
-                    reason: parts.count > 1 ? parts[1] : "",
-                    suggestion: mentionsCLI(suggestion) ? "" : suggestion
+                    reason: (parts.count > 1 ? parts[1] : "").userFacing,
+                    suggestion: mentionsCLI(suggestion) ? "" : suggestion.userFacing
                 ))
             case "kept-system": outcome.systemPathsKept += 1
             case "extension": outcome.extensionsRemaining.append(value)

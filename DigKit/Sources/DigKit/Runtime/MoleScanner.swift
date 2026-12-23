@@ -118,7 +118,7 @@ public struct MoleScanner: Sendable {
             case .bridgeMissing:
                 "Part of dig is missing from the app bundle."
             case .failed(let message):
-                "The scan did not complete: \(message)"
+                "The scan did not complete: \(message.userFacing)"
             }
         }
     }

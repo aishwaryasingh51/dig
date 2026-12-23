@@ -146,7 +146,7 @@ public struct MoleMaintenance: Sendable {
             guard parts.count == 3 else { continue }
             switch parts[0] {
             case "slimmed": outcome.slimmed.append((parts[2], Int(parts[1]) ?? 0))
-            case "failed": outcome.failed.append((parts[2], parts[1]))
+            case "failed": outcome.failed.append((parts[2], parts[1].userFacing))
             default: break
             }
         }

@@ -48,9 +48,9 @@ public enum MoleError: Error, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case .launchFailed(let m): "Could not launch the cleanup engine: \(m)"
+        case .launchFailed(let m): "Could not launch the cleanup engine: \(m.userFacing)"
         case .commandFailed(let code, let err):
-            "The cleanup engine exited with code \(code)" + (err.isEmpty ? "" : ": \(err)")
+            "The cleanup engine exited with code \(code)" + (err.isEmpty ? "" : ": \(err.userFacing)")
         case .malformedJSON(_, let preview):
             "The cleanup engine returned output dig could not read. First bytes: \(preview)"
         case .cliNotFound: "The cleanup engine could not be found."
