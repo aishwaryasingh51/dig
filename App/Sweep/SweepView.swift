@@ -151,17 +151,55 @@ struct SweepView: View {
     }
 
     private var doneAlertContent: Alert {
-        guard case .done(let trashed, let bytes, let failed) = model.phase else {
+        guard case .done(let trashed, let bytes, let failed, let refused) = model.phase else {
             return Alert(title: Text(""))
         }
-        let moved = "Moved \(trashed) \(trashed == 1 ? "item" : "items") to the Trash, freeing \(ByteString.format(bytes))."
+
+        let title: String
+        if failed > 0 {
+            title = "Some Items Weren’t Moved"
+        } else if !refused.isEmpty {
+            if trashed > 0 {
+                title = "Some Items Were Skipped"
+            } else {
+                title = refused.count == 1 ? "Item Skipped for Safety" : "Items Skipped for Safety"
+            }
+        } else {
+            title = "Moved to the Trash"
+        }
+
+        var sentences: [String] = []
+        if trashed > 0 {
+            sentences.append("Moved \(trashed) \(trashed == 1 ? "item" : "items") to the Trash, freeing \(ByteString.format(bytes)).")
+        } else {
+            sentences.append("Nothing was moved to the Trash.")
+        }
+
+        if failed > 0 {
+            sentences.append("\(failed) couldn’t be moved and \(failed == 1 ? "is" : "are") still selected.")
+        }
+
+        if !refused.isEmpty {
+            let label = refused.count == 1 ? "item skipped for safety" : "items skipped for safety"
+            sentences.append("\(refused.count) \(label).")
+        } else if failed == 0 && trashed > 0 {
+            sentences.append("You can put them back until you empty the Trash.")
+        }
+
+        var message = sentences.joined(separator: " ")
+        if !refused.isEmpty {
+            let limit = 5
+            let shown = refused.prefix(limit).map { "• \($0.name): \($0.reason)" }
+            let extra = refused.count - shown.count
+            message += "\n\n" + shown.joined(separator: "\n")
+            if extra > 0 {
+                message += "\n• and \(extra) more."
+            }
+        }
+
         return Alert(
-            title: Text(failed == 0 ? "Moved to the Trash" : "Some Items Weren’t Moved"),
-            message: Text(
-                failed == 0
-                    ? "\(moved) You can put them back until you empty the Trash."
-                    : "\(moved) \(failed) couldn’t be moved and are still selected."
-            ),
+            title: Text(title),
+            message: Text(message),
             dismissButton: .default(Text("OK")) { model.acknowledge() }
         )
     }

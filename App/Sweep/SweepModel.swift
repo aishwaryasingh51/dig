@@ -45,12 +45,19 @@ final class SweepModel {
         }
     }
 
+    struct Refusal: Identifiable, Equatable, Sendable {
+        let path: String
+        let reason: String
+        var id: String { path }
+        var name: String { URL(filePath: path).lastPathComponent }
+    }
+
     enum Phase: Equatable {
         case idle
         case scanning
         case ready
         case removing
-        case done(trashed: Int, bytes: Int, failed: Int)
+        case done(trashed: Int, bytes: Int, failed: Int, refused: [Refusal])
         case failed(String)
     }
 
@@ -170,11 +177,16 @@ final class SweepModel {
             found.removeAll { candidate in
                 outcome.removed.contains { $0.path == candidate.path }
             }
-            selected = Set(outcome.failed.map(\.path))
+            let refused = outcome.refusals
+                .sorted { $0.key < $1.key }
+                .map { Refusal(path: $0.key, reason: $0.value) }
+            let failedPaths = outcome.failed.map(\.path).filter { outcome.refusals[$0] == nil }
+            selected = Set(failedPaths)
             phase = .done(
                 trashed: outcome.removed.count,
                 bytes: outcome.removedBytes,
-                failed: outcome.failed.count
+                failed: failedPaths.count,
+                refused: refused
             )
         } catch {
             phase = .failed(ErrorText.describe(error))
