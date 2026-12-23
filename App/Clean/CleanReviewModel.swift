@@ -252,7 +252,7 @@ final class CleanReviewModel {
             // that is a stop the user asked for, not a failure.
             phase = Task.isCancelled
                 ? .stopped
-                : .failed("\(ErrorText.describe(error))\n\nYour whitelist is back to how it was before the clean.")
+                : .failed("\(ErrorText.describe(error))\n\ndig puts your list of protected caches back after every clean. If that could not finish, dig repairs it the next time it opens.")
         }
     }
 
