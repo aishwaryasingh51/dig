@@ -312,10 +312,19 @@ whitelist-items|whitelist-load|whitelist-save|whitelist-safety)
         # Mole rewrites the whole file with its own header and de-duplicates
         # via patterns_equivalent. Passing no patterns clears it, which is how
         # its own UI handles "protect nothing".
+        # The save can fail (read-only config folder, full disk). Mole's
+        # function reports it only through its exit status, so check it: saying
+        # "saved" over a failed write leaves the person believing caches are
+        # protected that a later clean will remove.
+        save_rc=0
         if [ ${#patterns[@]} -gt 0 ]; then
-            save_whitelist_patterns "$mode" "${patterns[@]}" >/dev/null 2>&1
+            save_whitelist_patterns "$mode" "${patterns[@]}" >/dev/null 2>&1 || save_rc=$?
         else
-            save_whitelist_patterns "$mode" >/dev/null 2>&1
+            save_whitelist_patterns "$mode" >/dev/null 2>&1 || save_rc=$?
+        fi
+        if [ "$save_rc" -ne 0 ]; then
+            echo "could not save your protected caches; nothing was changed" >&2
+            exit 4
         fi
         echo "saved"
         ;;
@@ -527,8 +536,26 @@ uninstall-plan|uninstall-run)
         return 0
     }
 
+    # When Mole stops partway (an app's removal step fails or times out) it
+    # returns before rendering its summary, though earlier apps may already be
+    # gone. Report what its own lists hold at that point, so the person is
+    # told what was removed rather than "did not finish".
+    eval "dig_mole_execute_removals() $(declare -f _batch_execute_removals | tail -n +2)"
+    _batch_execute_removals() {
+        local rc=0 item
+        dig_mole_execute_removals || rc=$?
+        if [ $rc -ne 0 ]; then
+            for item in ${success_items[@]+"${success_items[@]}"}; do emit removed 0 "$item"; done
+            for item in ${failed_items[@]+"${failed_items[@]}"}; do emit failed 0 "$item"; done
+            emit freed "${total_size_freed:-0}" ""
+            dig_summarised=1
+        fi
+        return $rc
+    }
+
     # Mole's summary, as records.
     _batch_render_summary() {
+        dig_summarised=1
         local item
         for item in ${success_items[@]+"${success_items[@]}"}; do emit removed 0 "$item"; done
         for item in ${failed_items[@]+"${failed_items[@]}"}; do emit failed 0 "$item"; done
@@ -544,6 +571,7 @@ uninstall-plan|uninstall-run)
     fi
     rc=0
     dig_reported=0
+    dig_summarised=0
     batch_uninstall_applications || rc=$?
     if [ "$COMMAND" = uninstall-plan ] && [ "$dig_reported" -eq 0 ]; then
         echo "the uninstall scan did not finish (exit $rc)" >&2
@@ -551,7 +579,16 @@ uninstall-plan|uninstall-run)
     fi
     if [ "$COMMAND" = uninstall-run ]; then
         log_operation_session_end "uninstall" "${files_cleaned:-0}" "${total_size_cleaned:-0}" || true
-        [ $rc -eq 0 ] || exit 9
+        if [ $rc -ne 0 ]; then
+            # Records already emitted describe real removals: exit 10 makes dig
+            # report them. Only a run that reported nothing is a plain failure.
+            if [ "${dig_summarised:-0}" -eq 1 ]; then
+                echo "the uninstall stopped early (exit $rc); what was removed is reported" >&2
+                emit incomplete 0 "$rc"
+                exit 10
+            fi
+            exit 9
+        fi
         [ "${MOLE_UNINSTALL_FAILED_APPS:-0}" -eq 0 ] || exit 10
     fi
     ;;

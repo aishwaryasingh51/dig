@@ -113,6 +113,21 @@ struct MoleWhitelistTests {
         #expect(try await sandbox.whitelist.saved(.clean) == ["~/Library/Caches/OnlyClean/*"])
     }
 
+    @Test("a save that cannot be written is an error, not \"saved\"")
+    func failedSaveThrows() async throws {
+        let sandbox = try Sandbox()
+        try await sandbox.whitelist.save(["~/Library/Caches/Before"], mode: .clean)
+        let dir = sandbox.home.appending(path: ".config/mole").path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir) }
+
+        await #expect(throws: (any Error).self) {
+            try await sandbox.whitelist.save(["~/Library/Caches/After"], mode: .clean)
+        }
+        #expect(sandbox.contents(sandbox.cleanConfig).contains("Before"), "the old list is untouched")
+        #expect(!sandbox.contents(sandbox.cleanConfig).contains("After"))
+    }
+
     @Test("saving an empty set clears the list rather than failing")
     func clearing() async throws {
         let sandbox = try Sandbox()
