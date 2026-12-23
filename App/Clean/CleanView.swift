@@ -191,7 +191,7 @@ struct CleanView: View {
         }
         if model.unreadableLineCount > 0 {
             let count = model.unreadableLineCount
-            lines.append("\(count == 1 ? "1 item" : "\(count) items") with unusual names isn’t shown, and will be cleaned as usual.")
+            lines.append(count == 1 ? "1 item with an unusual name isn’t shown, and will be cleaned as usual." : "\(count) items with unusual names aren’t shown, and will be cleaned as usual.")
         }
         return lines.joined(separator: "\n\n")
     }
