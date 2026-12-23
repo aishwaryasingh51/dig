@@ -31,7 +31,7 @@ Liquid Glass* (developer.apple.com, as of macOS 27). Where this document says
   look native.)
 - **Content uses native containers.** `Table` for anything with columns,
   `Table` + `DisclosureTableRow` for hierarchy (Clean), grouped `Form` for
-  settings-like screens (Mole, Settings, the editor sheets), `.inspector` for
+  settings-like screens (Maintenance, Settings, the editor sheets), `.inspector` for
   details of a selection (Analyze), `ContentUnavailableView` for every empty,
   idle, loading and error state.
 - **Two flat pieces fill the gaps** (`App/Design/DigComponents.swift`): `Tile`
@@ -48,7 +48,7 @@ A standard title bar with a unified toolbar (`.windowToolbarStyle(.unified)`).
 
 - **Title and subtitle.** Every section sets `.navigationTitle` to its name and
   `.navigationSubtitle` to the one line that matters most right now — "91 items
-  · 531.6 MB · 1 kept", "~/Documents", "Mole 1.71.0". Apple: titles are short
+  · 531.6 MB · 1 kept", "~/Documents", "Version 1.78.0". Apple: titles are short
   and never the app's name.
 - **Toolbar groups.** At most three groups, then the primary action:
   1. how the content is shown (expand, filter, view options);

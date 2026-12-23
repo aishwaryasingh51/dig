@@ -16,7 +16,7 @@ cleanup would remove before it runs.
 
 - macOS 26 (Tahoe) or later
 - Apple Silicon (M1 or newer) — there is no Intel build
-- The Mole CLI: `brew install mole` — dig is tested against the 1.71.x series
+- The Mole CLI: `brew install mole` — dig is tested against the 1.78.x series
   and says so when the installed Mole is outside it
 
 ## Status
@@ -41,7 +41,7 @@ points somewhere true beats a table that quietly is not.
 | **Installers** | Leftover `.dmg`, `.pkg`, `.iso`, `.xip` and installer `.zip` files |
 | **Optimize** | Refresh caches, flush DNS, repair file associations |
 | **History** | What was removed, and whether it can still be recovered |
-| **Mole** | Touch ID for sudo, slimming Intel code from apps, updating and removing Mole |
+| **Maintenance** | Touch ID for sudo, slimming Intel code from apps, updating the cleanup engine |
 
 ## How it talks to Mole
 
@@ -96,8 +96,10 @@ scripts/check.sh --live     # also the live clean tests against real Mole
 scripts/install-local.sh    # Release build, signed locally, into /Applications
 ```
 
-The live-CLI tests skip themselves when no `mo` is installed, and are read-only:
-nothing in any suite deletes, uninstalls, or asks for privileges.
+The fast suite is read-only and mocked. The opt-in live-CLI tests skip
+themselves when no `mo` is installed and are sandboxed: they run against a
+throwaway `HOME`, `MOLE_TEST_TRASH_DIR`, and a throwaway 20 MB APFS disk image,
+never touching your real home folder or escalating privileges.
 
 ## Licence
 

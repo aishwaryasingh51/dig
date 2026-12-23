@@ -63,7 +63,7 @@ Patterns, not pixels. Several are cheap and improve what dig already has.
 | Price | Free, GPL-3.0 | $19 one-time, 2 Macs |
 | Platform | macOS 26+, Apple Silicon only | macOS 14+, Apple Silicon and Intel |
 | Trial | No limits | Two free uses per tool; scanning always free |
-| `purge`, `installer`, `touchid` | Parity goal | Not in the GUI at all |
+| `purge`, `installer`, `touchid` | Shipped | Not in the GUI at all |
 | Source | Open | Closed |
 
 dig's narrower platform floor is a deliberate trade: macOS 26 only is what makes
