@@ -1,146 +1,111 @@
 {
   "fill" : {
     "linear-gradient" : [
-      "srgb:0.66800,0.47512,0.25860,1.00000",
-      "srgb:1.00000,1.00000,1.00000,1.00000"
+      "srgb:0.85100,0.54100,0.32900,1.00000",
+      "srgb:0.62000,0.31000,0.17600,1.00000"
     ],
     "orientation" : {
-      "start" : {
-        "x" : 0.5,
-        "y" : 1
-      },
-      "stop" : {
-        "x" : 0.5,
-        "y" : 0.3
-      }
+      "start" : { "x" : 0.2, "y" : 0.0 },
+      "stop" : { "x" : 0.8, "y" : 1.0 }
     }
   },
+  "fill-specializations" : [
+    {
+      "appearance" : "dark",
+      "value" : {
+        "linear-gradient" : [
+          "srgb:0.18500,0.10000,0.07200,1.00000",
+          "srgb:0.09500,0.05000,0.03500,1.00000"
+        ],
+        "orientation" : {
+          "start" : { "x" : 0.2, "y" : 0.0 },
+          "stop" : { "x" : 0.8, "y" : 1.0 }
+        }
+      }
+    }
+  ],
   "groups" : [
     {
       "layers" : [
         {
           "blend-mode" : "normal",
-          "fill" : {
-            "solid" : "srgb:0.47563,0.47565,0.47564,1.00000"
-          },
+          "fill" : { "solid" : "srgb:0.83500,0.58000,0.32000,1.00000" },
           "glass" : true,
-          "hidden-specializations" : [
-            {
-              "idiom" : "square",
-              "value" : false
-            }
-          ],
-          "image-name" : "Dome.png",
-          "name" : "Dome",
-          "position-specializations" : [
-            {
-              "value" : {
-                "scale" : 1,
-                "translation-in-points" : [
-                  0,
-                  166.37890625
-                ]
-              }
-            },
-            {
-              "idiom" : "square",
-              "value" : {
-                "scale" : 1,
-                "translation-in-points" : [
-                  0,
-                  166.37890625
-                ]
-              }
-            }
-          ]
+          "image-name" : "collar.svg",
+          "name" : "Collar"
+        },
+        {
+          "blend-mode" : "screen",
+          "fill" : { "solid" : "srgb:1.00000,0.98500,0.97000,0.28000" },
+          "glass" : false,
+          "image-name" : "blade-ridge.svg",
+          "name" : "Blade Ridge"
         },
         {
           "blend-mode" : "normal",
-          "fill" : {
-            "solid" : "srgb:0.47563,0.47565,0.47564,1.00000"
-          },
-          "glass" : true,
-          "hidden-specializations" : [
+          "fill" : { "solid" : "srgb:0.95500,0.92000,0.89000,1.00000" },
+          "fill-specializations" : [
             {
-              "idiom" : "square",
-              "value" : false
+              "appearance" : "dark",
+              "value" : { "solid" : "srgb:0.87000,0.80000,0.75500,1.00000" }
             }
           ],
-          "image-name" : "Pill 2.png",
-          "name" : "Pill 2",
-          "position-specializations" : [
-            {
-              "value" : {
-                "scale" : 1,
-                "translation-in-points" : [
-                  1,
-                  -282.37890625
-                ]
-              }
-            },
-            {
-              "idiom" : "square",
-              "value" : {
-                "scale" : 1,
-                "translation-in-points" : [
-                  1,
-                  -282.37890625
-                ]
-              }
-            }
-          ]
+          "glass" : true,
+          "image-name" : "blade.svg",
+          "name" : "Blade"
         },
         {
           "blend-mode" : "normal",
-          "fill" : {
-            "solid" : "display-p3:0.42286,0.26067,0.08772,1.00000"
-          },
+          "fill" : { "solid" : "srgb:0.78000,0.71500,0.67500,1.00000" },
           "glass" : true,
-          "hidden-specializations" : [
+          "image-name" : "neck.svg",
+          "name" : "Neck"
+        },
+        {
+          "blend-mode" : "normal",
+          "fill" : { "solid" : "srgb:0.35500,0.15500,0.08000,1.00000" },
+          "fill-specializations" : [
             {
-              "idiom" : "square",
-              "value" : false
+              "appearance" : "dark",
+              "value" : { "solid" : "srgb:0.65000,0.34000,0.19500,1.00000" }
             }
           ],
-          "image-name" : "Pill.png",
-          "name" : "Pill",
-          "position-specializations" : [
-            {
-              "value" : {
-                "scale" : 1,
-                "translation-in-points" : [
-                  0.5,
-                  -91.94140625
-                ]
-              }
-            },
-            {
-              "idiom" : "square",
-              "value" : {
-                "scale" : 1,
-                "translation-in-points" : [
-                  0.5,
-                  -91.94140625
-                ]
-              }
-            }
-          ]
+          "glass" : true,
+          "image-name" : "handle.svg",
+          "name" : "Handle"
         }
       ],
       "shadow" : {
         "kind" : "neutral",
-        "opacity" : 0.5
+        "opacity" : 0.48
       },
       "translucency" : {
         "enabled" : true,
-        "value" : 0.5
+        "value" : 0.2
+      }
+    },
+    {
+      "layers" : [
+        {
+          "blend-mode" : "normal",
+          "fill" : { "solid" : "srgb:0.97000,0.86000,0.76000,0.65000" },
+          "glass" : true,
+          "image-name" : "cleared-arc.svg",
+          "name" : "Cleared Arc"
+        }
+      ],
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.18
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.6
       }
     }
   ],
   "supported-platforms" : {
-    "circles" : [
-      "watchOS"
-    ],
+    "circles" : [ "watchOS" ],
     "squares" : "shared"
   }
 }

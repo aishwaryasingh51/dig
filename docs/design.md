@@ -257,13 +257,15 @@ Non-negotiable, not a later pass.
 ## App icon
 
 `App/Resources/dig.icon`, authored in Icon Composer (Xcode 26's `.icon`
-format — a bundle of `icon.json` plus layer PNGs, not an asset-catalog
-imageset).
+format — a native Liquid Glass bundle of `icon.json` plus vector SVG layers,
+not an asset-catalog imageset).
 
-A **shovel** standing in earth: the dome is the blade, the vertical pill the
-shaft, the horizontal pill the grip. It sits on a linear gradient from copper
-(`srgb 0.668, 0.475, 0.259`) at the base up to white, so the tool reads as
-rising out of soil. The three layers carry Icon Composer's `glass: true`, so
-the system renders them in Liquid Glass with its own lighting.
+A diagonal forged **hand trowel** (handle, collar, neck, blade and screen-blended
+blade ridge) sweeping over a translucent cleared-space **glass arc**. It sits on
+a warm terracotta-to-clay linear gradient (`srgb 0.851, 0.541, 0.329` down to
+`srgb 0.620, 0.310, 0.176`), with a dark-mode earth specialization
+(`srgb 0.185, 0.100, 0.072` down to `srgb 0.095, 0.050, 0.035`). The trowel and
+arc layers carry Icon Composer's `glass: true`, so the system renders them in
+Liquid Glass with its own lighting.
 
 Wired via `ASSETCATALOG_COMPILER_APPICON_NAME = dig` in `scripts/genproj.py`.

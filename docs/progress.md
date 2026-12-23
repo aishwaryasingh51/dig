@@ -27,7 +27,7 @@ Last updated: 2026-12-23 · macOS 27.2.1 · Mole CLI 1.78.0 (tested series: 1.78
 | Build | ✅ `BUILD SUCCEEDED`, arm64, macOS 26.0 target |
 | Tests | ✅ 190 passing in 26 suites, plus 25 opt-in live tests in 4 suites — on Mole 1.78 |
 | Sections shipped | **9 of 9** — every sidebar item works (Maintenance section added) |
-| App icon | ✅ shovel, verified rendering via Launch Services |
+| App icon | ✅ diagonal copper hand trowel over a cleared-space glass arc, Liquid Glass `.icon` with vector SVG layers |
 
 ---
 
@@ -66,7 +66,7 @@ granted in dig). Nothing runs in Terminal.
 | `status --proc-cpu-alerts/-threshold/-window` | ✅ | direct | Settings; alerts shown in Burrow |
 | `history --json` | ✅ | direct | Timeline |
 | `history --limit N` | ✅ | direct | Picker; Mole's default is 20 |
-| `purge` (scan + remove) | ✅ | bridge | Mole's scan; removal via `mole_delete` to the Trash |
+| `purge` (scan + remove) | ✅ | bridge | Mole's scan; removal via `mole_delete` to the Trash; `SweepView` surfaces pre-delete protection refusals with plain-English reasons |
 | `purge --paths` | ✅ | file | Folder editor via `write_purge_config` |
 | `purge --include-empty` | ✅ | bridge | Toggle; hidden by default, as Mole does |
 | `purge --yes` | n/a | — | Selects everything non-recent; dig's per-item selection supersedes it |
@@ -220,7 +220,7 @@ meaning is worse than none.
 
 - ✅ Private GitHub repo (`aishwaryasingh51/dig`), branch `main`
 - ⏳ Flip to public once Clean has run outside a sandboxed HOME
-- ✅ App icon — Icon Composer `.icon`, shovel over a copper gradient, glass layers 🔬
+- ✅ App icon — Liquid Glass `.icon` with vector SVG layers, diagonal copper hand trowel over a cleared-space glass arc 🔬
 - ⏳ Developer ID signing + notarisation
 - ✅ GPL-3.0 `LICENSE` and Mole credit in place (`README.md`)
 - ⏳ Flip repo to public
