@@ -94,7 +94,7 @@ dig uses Liquid Glass unconditionally: glass toolbars and controls, a single cla
 
 ### Download
 
-Download `dig-1.0.zip` (and `dig-1.0.zip.sha256`) from the [Releases](https://github.com/aishwaryasingh51/dig/releases) page, then extract `dig.app` to `/Applications` (or double-click in Finder and drag `dig.app` to Applications). If you are upgrading from an earlier build, quit dig and remove the old `/Applications/dig.app` first — `ditto` merges into an existing app bundle rather than replacing it:
+Download `dig-1.0.zip` (and `dig-1.0.zip.sha256`) from the [Releases](https://github.com/ohmygodjim/dig/releases) page, then extract `dig.app` to `/Applications` (or double-click in Finder and drag `dig.app` to Applications). If you are upgrading from an earlier build, quit dig and remove the old `/Applications/dig.app` first — `ditto` merges into an existing app bundle rather than replacing it:
 
 ```bash
 brew install mole
@@ -114,7 +114,7 @@ See the [Changelog](CHANGELOG.md) for release notes and known limits.
 ### Build from source
 
 ```bash
-git clone https://github.com/aishwaryasingh51/dig && cd dig
+git clone https://github.com/ohmygodjim/dig && cd dig
 brew install mole
 scripts/install-local.sh    # Release build, signed with your local identity, installed to /Applications
 ```
