@@ -133,7 +133,7 @@ struct RootView: View {
         case .burrow:
             BurrowView(status: models.status)
         case .clean:
-            CleanView(model: models.clean, client: client)
+            CleanView(model: models.clean, client: client) { models.selection = .history }
         case .analyze:
             AnalyzeView(model: models.analyze, client: client)
         case .apps:

@@ -75,7 +75,11 @@ struct MaintenanceView: View {
                     switch status.state {
                     case .enabled: StatusText(text: "On", symbol: "checkmark.circle.fill", color: .green)
                     case .notEnabled: StatusText(text: "Off", symbol: "circle", color: .secondary)
-                    case .unknown: Text("Unrecognised reply").foregroundStyle(.secondary)
+                    case .unknown:
+                        HStack {
+                            Text("Couldn’t read the Touch ID setting").foregroundStyle(.secondary)
+                            Button("Check Again") { Task { await model.loadTouchID() } }
+                        }
                     }
                 }
             }

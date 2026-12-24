@@ -49,7 +49,11 @@ struct SweepView: View {
         .sheet(isPresented: $editingFolders) {
             PurgeFoldersSheet(model: model)
         }
-        .alert(isPresented: doneAlert) { doneAlertContent }
+        .sheet(isPresented: isDone) {
+            if case .done(let trashed, let bytes, let issues) = model.phase {
+                RemovalResult(trashed: trashed, bytes: bytes, issues: issues) { model.acknowledge() }
+            }
+        }
         .confirmationDialog(
             "Move \(model.selectedCandidates.count) \(model.selectedCandidates.count == 1 ? "item" : "items") (\(ByteString.format(model.selectedBytes))) to the Trash?",
             isPresented: $confirming,
@@ -143,73 +147,10 @@ struct SweepView: View {
 
     // MARK: - Done
 
-    private var doneAlert: Binding<Bool> {
+    private var isDone: Binding<Bool> {
         Binding(
             get: { if case .done = model.phase { true } else { false } },
             set: { if !$0 { model.acknowledge() } }
-        )
-    }
-
-    private var doneAlertContent: Alert {
-        guard case .done(let trashed, let bytes, let failed, let refused) = model.phase else {
-            return Alert(title: Text(""))
-        }
-
-        let title: String
-        if failed > 0 {
-            title = "Some Items Weren’t Moved"
-        } else if !refused.isEmpty {
-            let allInterrupted = refused.allSatisfy(\.wasInterrupted)
-            if trashed > 0 {
-                title = "Some Items Were Skipped"
-            } else if allInterrupted {
-                title = refused.count == 1 ? "Item Not Removed" : "Items Not Removed"
-            } else {
-                title = refused.count == 1 ? "Item Skipped for Safety" : "Items Skipped for Safety"
-            }
-        } else {
-            title = "Moved to the Trash"
-        }
-
-        var sentences: [String] = []
-        if trashed > 0 {
-            sentences.append("Moved \(trashed) \(trashed == 1 ? "item" : "items") to the Trash, freeing \(ByteString.format(bytes)).")
-        } else {
-            sentences.append("Nothing was moved to the Trash.")
-        }
-
-        if failed > 0 {
-            sentences.append("\(failed) couldn’t be moved and \(failed == 1 ? "is" : "are") still selected.")
-        }
-
-        if !refused.isEmpty {
-            let interrupted = refused.filter(\.wasInterrupted).count
-            let protected = refused.count - interrupted
-            if interrupted > 0 {
-                sentences.append("\(interrupted) \(interrupted == 1 ? "item was" : "items were") stopped before \(interrupted == 1 ? "it was" : "they were") removed.")
-            }
-            if protected > 0 {
-                sentences.append("\(protected) \(protected == 1 ? "item" : "items") skipped for safety.")
-            }
-        } else if failed == 0 && trashed > 0 {
-            sentences.append("You can put them back until you empty the Trash.")
-        }
-
-        var message = sentences.joined(separator: " ")
-        if !refused.isEmpty {
-            let limit = 5
-            let shown = refused.prefix(limit).map { "• \($0.name): \($0.reason)" }
-            let extra = refused.count - shown.count
-            message += "\n\n" + shown.joined(separator: "\n")
-            if extra > 0 {
-                message += "\n• and \(extra) more."
-            }
-        }
-
-        return Alert(
-            title: Text(title),
-            message: Text(message),
-            dismissButton: .default(Text("OK")) { model.acknowledge() }
         )
     }
 
@@ -317,6 +258,70 @@ private struct Intro: View {
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
         }
+    }
+}
+
+// MARK: - Result
+
+/// What a removal did. Every item not moved is listed with its reason; a
+/// sheet rather than an alert so a long list scrolls.
+private struct RemovalResult: View {
+    let trashed: Int
+    let bytes: Int
+    let issues: [SweepModel.Issue]
+    let done: () -> Void
+
+    private var gone: Int { issues.count { $0.kind == .gone } }
+
+    private var title: String {
+        RemovalText.title(trashed: trashed, gone: gone, notMoved: issues.count - gone)
+    }
+
+    private var summary: String {
+        RemovalText.summary(trashed: trashed, size: ByteString.format(bytes), gone: gone, notMoved: issues.count - gone)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title)
+                .font(.title3.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+            Text(summary)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if !issues.isEmpty {
+                List(issues) { issue in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(issue.name)
+                        Text(issue.path.abbreviatingHome)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .help(issue.path)
+                        Text(issue.reason)
+                            .font(.callout)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .contextMenu {
+                        Button("Show in Finder") {
+                            NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: issue.path)])
+                        }
+                        .disabled(issue.kind == .gone)
+                    }
+                }
+                .listStyle(.inset)
+                .frame(height: 240)
+            }
+            HStack {
+                Spacer()
+                Button("OK", action: done)
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 520)
     }
 }
 

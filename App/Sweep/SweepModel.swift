@@ -45,14 +45,13 @@ final class SweepModel {
         }
     }
 
-    struct Refusal: Identifiable, Equatable, Sendable {
+    /// Something that was not moved to the Trash, and why.
+    struct Issue: Identifiable, Equatable, Sendable {
         let path: String
+        let kind: MoleScanner.RemovalOutcome.Problem.Kind
         let reason: String
         var id: String { path }
         var name: String { URL(filePath: path).lastPathComponent }
-        /// MoleScanner marks items left behind by an interrupted removal with
-        /// a reason that says so; everything else is a protection refusal.
-        var wasInterrupted: Bool { reason.localizedCaseInsensitiveContains("interrupted") }
     }
 
     enum Phase: Equatable {
@@ -60,7 +59,7 @@ final class SweepModel {
         case scanning
         case ready
         case removing
-        case done(trashed: Int, bytes: Int, failed: Int, refused: [Refusal])
+        case done(trashed: Int, bytes: Int, issues: [Issue])
         case failed(String)
     }
 
@@ -177,20 +176,16 @@ final class SweepModel {
             // Trash mode: Mole's mole_delete validates and logs the removal, and
             // the bridge refuses whatever Mole's whitelist protects.
             let outcome = try await scanner.remove(batch, mode: .trash, kind: kind == .artifacts ? .artifacts : .installers)
+            // What is already gone leaves the table with what was moved.
             found.removeAll { candidate in
                 outcome.removed.contains { $0.path == candidate.path }
+                    || outcome.problems[candidate.path]?.kind == .gone
             }
-            let refused = outcome.refusals
+            let issues = outcome.problems
                 .sorted { $0.key < $1.key }
-                .map { Refusal(path: $0.key, reason: $0.value) }
-            let failedPaths = outcome.failed.map(\.path).filter { outcome.refusals[$0] == nil }
-            selected = Set(failedPaths)
-            phase = .done(
-                trashed: outcome.removed.count,
-                bytes: outcome.removedBytes,
-                failed: failedPaths.count,
-                refused: refused
-            )
+                .map { Issue(path: $0.key, kind: $0.value.kind, reason: $0.value.reason) }
+            selected = Set(issues.filter { $0.kind == .failed }.map(\.path))
+            phase = .done(trashed: outcome.removed.count, bytes: outcome.removedBytes, issues: issues)
         } catch {
             phase = .failed(ErrorText.describe(error))
         }

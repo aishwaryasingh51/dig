@@ -5,14 +5,16 @@ import DigKit
 /// and items, each with a checkbox. Unticking keeps an item.
 struct CleanView: View {
     let client: MoleClient
+    let openHistory: () -> Void
     @State private var model: CleanReviewModel
     @State private var expanded: Set<String> = []
     @State private var selection: Set<CleanRow.ID> = []
     @State private var showingWhitelist = false
     @State private var confirmingClean = false
 
-    init(model: CleanReviewModel, client: MoleClient) {
+    init(model: CleanReviewModel, client: MoleClient, openHistory: @escaping () -> Void) {
         self.client = client
+        self.openHistory = openHistory
         _model = State(initialValue: model)
     }
 
@@ -40,17 +42,21 @@ struct CleanView: View {
                              ? "Some items may have been removed before it stopped — History shows exactly which."
                              : "Some items may have been removed before it stopped — History shows exactly which. Your protected list is back to how it was.")
                     } actions: {
+                        Button("Open History", action: openHistory)
                         Button("Done") { model.reset() }
                     }
                 }
             case .finished(let result):
                 VStack(spacing: 0) {
                     if model.protectedListNeedsRepair { repairNotice }
-                    FinishedState(result: result) { model.reset() }
+                    FinishedState(result: result, openHistory: openHistory) { model.reset() }
                 }
             case .failed(let message):
-                FailureState(title: "Clean Didn’t Finish", message: message, retryTitle: "Scan Again") {
-                    Task { await model.scan() }
+                VStack(spacing: 0) {
+                    if model.protectedListNeedsRepair { repairNotice }
+                    FailureState(title: "Clean Didn’t Finish", message: message, retryTitle: "Scan Again") {
+                        Task { await model.scan() }
+                    }
                 }
             }
         }
@@ -189,9 +195,9 @@ struct CleanView: View {
         if model.protectedCount > 0 {
             lines.append("The \(model.protectedCount) you unticked will be kept.")
         }
-        if model.unreadableLineCount > 0 {
-            let count = model.unreadableLineCount
-            lines.append(count == 1 ? "1 item with an unusual name isn’t shown, and will be cleaned as usual." : "\(count) items with unusual names aren’t shown, and will be cleaned as usual.")
+        let atRisk = model.unkeepableAtRisk
+        if !atRisk.isEmpty {
+            lines.append(UnkeepableText.confirmation(atRisk))
         }
         return lines.joined(separator: "\n\n")
     }
@@ -211,6 +217,8 @@ struct CleanView: View {
 
     private var review: some View {
         VStack(spacing: 0) {
+            // Clean stays locked after a failed put-back, so the way out stays here.
+            if model.protectedListNeedsRepair { repairNotice }
             notices
             if model.isFiltering, model.displayedCategories.isEmpty {
                 if model.showingKeptOnly && model.search.isEmpty {
@@ -227,7 +235,7 @@ struct CleanView: View {
 
     @ViewBuilder
     private var notices: some View {
-        let hasNotices = model.externalVolume != nil || model.notice != nil || model.unreadableLineCount > 0
+        let hasNotices = model.externalVolume != nil || model.notice != nil || !model.unkeepableAtRisk.isEmpty
         if hasNotices {
             VStack(spacing: 8) {
                 if let volume = model.externalVolume {
@@ -237,13 +245,8 @@ struct CleanView: View {
                 if let notice = model.notice {
                     Notice(kind: .info, title: notice)
                 }
-                if model.unreadableLineCount > 0 {
-                    let count = model.unreadableLineCount
-                    Notice(kind: .warning,
-                           title: count == 1 ? "1 item has an unusual name" : "\(count) items have unusual names",
-                           message: count == 1
-                               ? "It isn’t shown here, so it can’t be kept. It’s cleaned the same way as everything else."
-                               : "They aren’t shown here, so they can’t be kept. They’re cleaned the same way as everything else.")
+                if !model.unkeepableAtRisk.isEmpty {
+                    UnkeepableNotice(items: model.unkeepableAtRisk)
                 }
             }
             .padding(.horizontal, DigMetrics.pagePadding)
@@ -443,13 +446,94 @@ private struct StatusCell: View {
             Label("Kept", systemImage: "hand.raised.fill")
                 .foregroundStyle(.green)
         } else if let reason = model.cannotKeepReason(candidate) {
-            Label("Can’t be kept", systemImage: "exclamationmark.circle")
-                .foregroundStyle(.orange)
-                .help(reason)
+            CannotKeepButton(path: candidate.path, reason: reason)
         } else if let parent = candidate.coveredBy {
             Text("Counted in \(URL(filePath: parent).lastPathComponent)")
                 .foregroundStyle(.secondary)
                 .help("Inside \(parent); its size is counted there")
+        }
+    }
+}
+
+/// The items with no row: which, why, and what to do about each.
+private struct UnkeepableNotice: View {
+    let items: [UnkeepableItem]
+    @State private var showingRest = false
+    private static let limit = UnkeepableText.dialogLimit
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Notice(kind: .warning, title: UnkeepableText.title(items), message: UnkeepableText.message(items)) {
+                if items.count == 1, let url = items.first?.url { show(url) }
+            }
+            if items.count > 1 {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(items.prefix(Self.limit)) { row($0) }
+                        if items.count > Self.limit {
+                            DisclosureGroup("and \(items.count - Self.limit) more", isExpanded: $showingRest) {
+                                LazyVStack(alignment: .leading, spacing: 4) {
+                                    ForEach(items.dropFirst(Self.limit)) { row($0) }
+                                }
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                }
+                .frame(maxHeight: 140)
+                .fixedSize(horizontal: false, vertical: !showingRest)
+            }
+        }
+    }
+
+    private func row(_ item: UnkeepableItem) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(UnkeepableText.row(item))
+                .font(.callout)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            if let url = item.url { show(url).controlSize(.small) }
+        }
+    }
+
+    private func show(_ url: URL) -> some View {
+        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+    }
+}
+
+/// Why a row can't be unticked, on click and to VoiceOver, not only on hover.
+private struct CannotKeepButton: View {
+    let path: String
+    let reason: String
+    @State private var showing = false
+
+    private var explanation: String {
+        "“\(URL(filePath: path).lastPathComponent)” can’t be kept. \(reason) It will be deleted with everything else."
+    }
+
+    var body: some View {
+        Button { showing.toggle() } label: {
+            Label("Can’t be kept", systemImage: "exclamationmark.circle")
+                .foregroundStyle(.orange)
+        }
+        .buttonStyle(.borderless)
+        .help(reason)
+        .accessibilityHint(explanation)
+        .popover(isPresented: $showing) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(explanation)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(path.abbreviatingHome)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                Button("Show in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: path)])
+                }
+            }
+            .padding(16)
+            .frame(width: 320)
         }
     }
 }
@@ -563,6 +647,7 @@ private struct IdleState: View {
 
 private struct FinishedState: View {
     let result: CleanResult
+    let openHistory: () -> Void
     let done: () -> Void
 
     var body: some View {
@@ -571,6 +656,7 @@ private struct FinishedState: View {
         } description: {
             Text(detail)
         } actions: {
+            Button("Open History", action: openHistory)
             Button("Done", action: done)
                 .keyboardShortcut(.defaultAction)
         }

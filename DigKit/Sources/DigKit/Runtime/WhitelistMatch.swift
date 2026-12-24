@@ -203,7 +203,7 @@ public enum WhitelistMatch {
         }
         if pattern.contains("..") { return "Entries containing “..” can’t be protected." }
         if pattern.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) {
-            return "Entries containing control characters can’t be protected."
+            return "Names with hidden characters, such as tabs, can’t be protected. Rename it in Finder and scan again."
         }
         guard pattern.hasPrefix("/") else { return "Only absolute paths can be protected." }
         if pattern.contains("//") { return "Entries with consecutive slashes can’t be protected." }

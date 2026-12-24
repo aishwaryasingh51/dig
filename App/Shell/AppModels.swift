@@ -59,7 +59,7 @@ final class AppModels {
         if clean.tryRepair() {
             recovery = RecoveryNotice(isFailure: false, text: "dig put your list of protected caches back. Cleaning is available again.")
         } else {
-            recovery = RecoveryNotice(isFailure: true, text: "dig still could not put your list of protected caches back. Items you chose to keep may not be protected, so cleaning stays locked. Check that your .config/mole folder is writable, then try again, or restart dig.")
+            recovery = RecoveryNotice(isFailure: true, text: "dig still could not put your list of protected caches back. Items you chose to keep may not be protected, so cleaning stays locked. Check that your disk isn’t full and that you can save files in your home folder, then try again, or restart dig.")
         }
     }
 

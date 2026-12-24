@@ -46,6 +46,14 @@ public enum MoleError: Error, CustomStringConvertible {
     case malformedJSON(underlying: any Error, preview: String)
     case cliNotFound
 
+    /// A failed command, from the last line it gave as its reason (if any).
+    public static func commandFailedText(code: Int32, detail: String?) -> String {
+        guard let detail else {
+            return "That didn’t finish, and no reason was given (error \(code)). Try again; if it keeps happening, restart dig."
+        }
+        return "That didn’t finish (error \(code)): \(detail.userFacing.asSentence)"
+    }
+
     public var description: String {
         switch self {
         case .launchFailed(let m): "Could not launch the cleanup engine: \(m.userFacing)"

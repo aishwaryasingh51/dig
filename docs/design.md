@@ -225,6 +225,11 @@ sounds excited about it.
   case for descriptions and notices. An ellipsis on any button or menu item that
   asks for more before acting ("Clean…", "Search Folders…").
 - Name the failure honestly — "Clean Didn’t Finish" — then the actual error.
+- **Every notice and error says which item, why, and what to do**, whenever dig
+  knows (owner's requirement, 2026-12-24). Name the file or app, not "1 item";
+  show a hidden line break as ↵; if no reason was given, say that. A reason is
+  never hover-only. Don't claim a cause dig doesn't know. The wording lives in
+  DigKit where practical (`UnkeepableText`, `Outcome.notes`) so it is tested.
 - No exclamation marks. No "Oops". No celebration of deletion.
 - Curly quotes and apostrophes in all user-facing text.
 - **Never name Mole or `mo` in the interface** (owner's requirement,

@@ -73,6 +73,25 @@ public struct AppUninstaller: Sendable {
         public let app: String
         public let reason: String
         public let suggestion: String
+
+        public init(app: String, reason: String, suggestion: String) {
+            self.app = app
+            self.reason = reason
+            self.suggestion = suggestion
+        }
+
+        /// What happened, then what to try. Never just "it failed".
+        public var lines: [String] {
+            var lines = [reason.isEmpty
+                ? "\(app) couldn’t be removed, and no reason was given."
+                : reason.prefix(1).uppercased() + reason.dropFirst() + "."]
+            if !suggestion.isEmpty {
+                lines.append(suggestion)
+            } else if reason.isEmpty {
+                lines.append("Quit it if it’s open and try again, or move it to the Trash in Finder.")
+            }
+            return lines
+        }
     }
 
     public struct Outcome: Sendable, Equatable {
@@ -87,6 +106,25 @@ public struct AppUninstaller: Sendable {
         /// Apps still running after Mole tried to quit them.
         public var stillRunning: [String] = []
         public var succeeded: Bool { failures.isEmpty && !removed.isEmpty }
+
+        /// What is left for the person to do, naming the apps. The bridge's
+        /// extension, background and still-running records hold app names.
+        public var notes: [String] {
+            let settings = "Turn it off in System Settings › General › Login Items & Extensions."
+            var notes: [String] = []
+            if !stillRunning.isEmpty {
+                let one = stillRunning.count == 1
+                notes.append("\(Self.joined(stillRunning)) \(one ? "was" : "were") still running. \(one ? "Its" : "Their") files have been removed; quit \(one ? "it" : "them") to finish.")
+            }
+            notes += extensionsRemaining.map { "A system extension from \($0) may remain. \(settings)" }
+            notes += backgroundItems.map { "\($0) still has a background item running. \(settings)" }
+            return notes
+        }
+
+        private static func joined(_ names: [String]) -> String {
+            guard names.count > 1, let last = names.last else { return names.first ?? "" }
+            return names.dropLast().joined(separator: ", ") + " and " + last
+        }
     }
 
     public enum UninstallError: Error, CustomStringConvertible {
@@ -253,7 +291,7 @@ public struct AppUninstaller: Sendable {
     /// Tells the person to type something: a shell tool, Terminal, a `--flag`,
     /// a Mole command, or a quoted command line.
     private static func givesCommand(_ line: String) -> Bool {
-        line.range(of: #"(?i)\b(brew|sudo|terminal)\b|--[a-z]|\b(mo|mole)\s+(touchid|uninstall|clean|purge|remove|update)\b|`[^`]+`|(?<!\w)['"‘“][a-z][\w.-]* -[^'"’”]*['"’”]"#,
+        line.range(of: #"(?i)\b(brew|sudo|terminal)\b|--[a-z]|\b(mo|mole)\s+(touchid|uninstall|clean|purge|remove|update)\b|`[^`]+`|(?<!\w)['"‘“][a-z][\w.-]* -+[a-z][^'"’”]*['"’”]"#,
                    options: .regularExpression) != nil
     }
 

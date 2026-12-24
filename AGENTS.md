@@ -277,6 +277,9 @@ this by deriving a delete list from the parser.
 
 A path with a newline in it arrives as two lines (head, then a non-path tail);
 the head is a *different real path*, so the parser drops **both halves**.
+`CleanList.droppedItems` rebuilds the split path so the UI can name it:
+**display only** (and a read-only look on disk), never a candidate, never
+written to the whitelist or passed to a command.
 
 ### 5. dig deletes only to the Trash
 

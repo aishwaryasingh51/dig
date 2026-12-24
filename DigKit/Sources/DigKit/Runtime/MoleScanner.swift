@@ -118,12 +118,17 @@ public struct MoleScanner: Sendable {
         case bridgeMissing
         case failed(String)
 
+        /// A scan that failed, with the reason it gave (if any).
+        public static func scanFailedText(detail: String?) -> String {
+            "The scan didn’t finish" + (detail.map { ": \($0.userFacing.asSentence)" } ?? ".") + " Try again."
+        }
+
         public var description: String {
             switch self {
             case .libexecNotFound:
                 "dig could not find its cleanup engine’s support files."
             case .bridgeMissing:
-                "Part of dig is missing from the app bundle."
+                "Part of dig is missing from the app. Reinstall dig."
             case .failed(let message):
                 "The scan did not complete: \(message.userFacing)"
             }
@@ -202,7 +207,28 @@ public struct MoleScanner: Sendable {
         /// (a subset of `failed`). Absent for an item that simply failed.
         public let refusals: [String: String]
 
-        public init(removed: [ScanCandidate], failed: [ScanCandidate], refusals: [String: String] = [:]) {
+        /// Why each item in `failed` was not removed, by path.
+        public let problems: [String: Problem]
+
+        public struct Problem: Sendable, Equatable {
+            public enum Kind: Sendable, Equatable {
+                /// Left alone on purpose.
+                case skipped
+                case gone
+                case failed
+                case interrupted
+            }
+            public let kind: Kind
+            public let reason: String
+            public init(kind: Kind, reason: String) {
+                self.kind = kind
+                self.reason = reason
+            }
+        }
+
+        public init(removed: [ScanCandidate], failed: [ScanCandidate], refusals: [String: String] = [:],
+                    problems: [String: Problem] = [:]) {
+            self.problems = problems
             self.removed = removed
             self.failed = failed
             self.refusals = refusals
@@ -232,20 +258,36 @@ public struct MoleScanner: Sendable {
         // allowFailure: an interrupted run (exit 130) has already trashed some
         // items, and throwing here would report those as failed.
         let raw = try await invoke(["remove", mode.rawValue, kind.removalKind], stdin: stdin, allowFailure: true)
-        let output = Self.records(in: raw)
+        return try Self.removalOutcome(Self.records(in: raw), candidates: candidates, output: raw)
+    }
 
+    static func removalOutcome(
+        _ records: [String], candidates: [ScanCandidate], output raw: MoleOutput
+    ) throws -> RemovalOutcome {
         var succeeded: Set<String> = []
         var refusals: [String: String] = [:]
-        for line in output {
+        var problems: [String: RemovalOutcome.Problem] = [:]
+        for line in records {
             let parts = line.split(separator: "\t", maxSplits: 1)
             guard parts.count == 2 else { continue }
+            let value = String(parts[1])
             switch parts[0] {
             case "ok":
-                succeeded.insert(String(parts[1]))
+                succeeded.insert(value)
+            case "gone":
+                problems[value] = .init(kind: .gone, reason: "Already gone.")
+            case "fail":
+                problems[value] = .init(kind: .failed, reason: "Couldn’t be moved to the Trash. Try moving it in Finder.")
+            case "protected":
+                let text = "It’s on your protected list. To remove it, take it off in Clean › Protected Paths, then scan again."
+                refusals[value] = text
+                problems[value] = .init(kind: .skipped, reason: text)
             case "refused":
                 let detail = parts[1].split(separator: "\t", maxSplits: 1)
                 guard detail.count == 2 else { continue }
-                refusals[String(detail[1])] = Self.refusalText(code: String(detail[0]))
+                let text = Self.refusalText(code: String(detail[0]))
+                refusals[String(detail[1])] = text
+                problems[String(detail[1])] = .init(kind: .skipped, reason: text)
             default:
                 continue
             }
@@ -253,16 +295,25 @@ public struct MoleScanner: Sendable {
         if !raw.succeeded {
             // Nothing was done at all (a refusal to run): that is an error.
             guard !succeeded.isEmpty || raw.exitCode == 130 else { throw ScannerError.failed(raw.stderr) }
-            // Interrupted partway: keep what already went, and say plainly why
-            // the rest did not.
-            for candidate in candidates where !succeeded.contains(candidate.path) && refusals[candidate.path] == nil {
-                refusals[candidate.path] = "Not removed — the removal was interrupted. Scan again to review it."
+        }
+        // Anything left over has no record: an interrupted run, or a bridge
+        // that said nothing about it. Say which.
+        for candidate in candidates where !succeeded.contains(candidate.path) && problems[candidate.path] == nil {
+            if raw.succeeded {
+                problems[candidate.path] = .init(kind: .failed, reason: "No result was reported. Scan again to check.")
+            } else {
+                // Interrupted partway: keep what already went, and say plainly
+                // why the rest did not.
+                let text = "Not removed — the removal was interrupted. Scan again to review it."
+                refusals[candidate.path] = text
+                problems[candidate.path] = .init(kind: .interrupted, reason: text)
             }
         }
         return RemovalOutcome(
             removed: candidates.filter { succeeded.contains($0.path) },
             failed: candidates.filter { !succeeded.contains($0.path) },
-            refusals: refusals
+            refusals: refusals,
+            problems: problems
         )
     }
 

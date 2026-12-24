@@ -320,27 +320,24 @@ private struct RemovalSheet: View {
                  : "\(ByteString.format(outcome.bytes)) moved to the Trash. Empty the Trash to free the space.")
                 .foregroundStyle(.secondary)
         }
-        ForEach(outcome.failures, id: \.app) { failure in
+        let failures = outcome.failures.isEmpty && !outcome.succeeded
+            ? [AppUninstaller.Failure(app: plan.appName, reason: "", suggestion: "")]
+            : outcome.failures
+        ForEach(failures, id: \.app) { failure in
             Label {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(failure.reason.isEmpty ? "It couldn’t be removed." : failure.reason.prefix(1).uppercased() + failure.reason.dropFirst() + ".")
-                    if !failure.suggestion.isEmpty {
-                        Text(failure.suggestion).foregroundStyle(.secondary)
-                    }
+                    let lines = failure.lines
+                    Text(lines[0])
+                    ForEach(lines.dropFirst(), id: \.self) { Text($0).foregroundStyle(.secondary) }
                 }
+                .fixedSize(horizontal: false, vertical: true)
             } icon: {
                 Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
             }
         }
-        if !outcome.stillRunning.isEmpty {
-            Label("It was still running. Its files are gone; quit it to finish.", systemImage: "exclamationmark.circle")
-        }
-        if !outcome.extensionsRemaining.isEmpty || !outcome.backgroundItems.isEmpty {
-            Label {
-                Text("A system extension or background item may remain. Turn it off in System Settings › General › Login Items & Extensions.")
-            } icon: {
-                Image(systemName: "puzzlepiece.extension")
-            }
+        ForEach(outcome.notes, id: \.self) { note in
+            Label(note, systemImage: "exclamationmark.circle")
+                .fixedSize(horizontal: false, vertical: true)
         }
         buttons {
             if !outcome.extensionsRemaining.isEmpty || !outcome.backgroundItems.isEmpty {

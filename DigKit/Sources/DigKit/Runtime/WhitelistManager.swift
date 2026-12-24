@@ -31,7 +31,7 @@ import Foundation
 /// All writes are atomic, so a crash during a write cannot leave a half-file.
 public struct WhitelistManager: Sendable {
 
-    public enum WhitelistError: Error, Sendable {
+    public enum WhitelistError: Error, Sendable, CustomStringConvertible {
         /// The work finished, but the user's whitelist could not be put back.
         /// The sentinel remains, so ``WhitelistManager/recover()`` repairs it at
         /// next launch.
@@ -39,6 +39,21 @@ public struct WhitelistManager: Sendable {
         /// An earlier session is still unrestored and repair failed. Nothing was
         /// changed: the backup of the user's real file is left exactly as it was.
         case unrestoredSession(underlying: (any Error)?)
+
+        public var description: String {
+            func why(_ error: (any Error)?) -> String {
+                guard let error else { return "" }
+                var text = error.localizedDescription.userFacing
+                if !text.hasSuffix(".") { text += "." }
+                return " The reason: \(text)"
+            }
+            return switch self {
+            case .restoreFailed(let error):
+                "Your protected list couldn’t be put back as it was, so items you chose to keep may not be protected.\(why(error)) Choose Try Repair Again."
+            case .unrestoredSession(let error):
+                "Your protected list is still unrepaired from an earlier clean, so nothing was cleaned.\(why(error)) Choose Try Repair Again."
+            }
+        }
     }
 
     /// `~/.config/mole/whitelist` under the given home.

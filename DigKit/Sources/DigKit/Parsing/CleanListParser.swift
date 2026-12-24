@@ -39,7 +39,10 @@ public enum CleanListParser {
         var generatedAt: String?
         var categories: [CleanList.Category] = []
         var malformed: [String] = []
-        var droppedItems = 0
+        var dropped: [CleanList.DroppedItem] = []
+        // Set while the last dropped item is a split path whose size
+        // annotation (which ends it) has not been seen yet.
+        var splitIsOpen = false
 
         var currentName: String?
         var currentCandidates: [CleanCandidate] = []
@@ -66,6 +69,8 @@ public enum CleanListParser {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             let precedingCandidate = previousCandidateLine
             previousCandidateLine = nil
+            let continuesSplit = splitIsOpen
+            splitIsOpen = false
 
             if trimmed.isEmpty { continue }
 
@@ -91,20 +96,43 @@ public enum CleanListParser {
                 // different real path. Drop both halves (invariant 4: this only
                 // ever drops more, so more is cleaned unprotected, never less).
                 if let head = precedingCandidate, !currentCandidates.isEmpty {
-                    currentCandidates.removeLast()
+                    let headItem = currentCandidates.removeLast()
                     malformed.append(head)
                     malformed.append(line)
-                    droppedItems += 1  // head + tail are one item
+                    // A head with its own size is a whole line, so what
+                    // follows is not part of its name.
+                    if headItem.sizeText == nil {
+                        let tail = tailParts(line)
+                        dropped.append(.init(
+                            displayPath: headItem.path + "\n" + tail.text, rawText: head + "\n" + line,
+                            sizeText: tail.size, reason: .lineBreakInName
+                        ))
+                        splitIsOpen = !tail.isLast
+                    } else {
+                        dropped.append(.init(
+                            displayPath: nil, rawText: head + "\n" + line,
+                            sizeText: nil, reason: .unreadableLine
+                        ))
+                    }
                     continue
                 }
                 malformed.append(line)
-                droppedItems += 1
+                if continuesSplit, let item = dropped.popLast() {
+                    let tail = tailParts(line)
+                    dropped.append(.init(
+                        displayPath: item.displayPath.map { $0 + "\n" + tail.text },
+                        rawText: item.rawText + "\n" + line, sizeText: tail.size, reason: item.reason
+                    ))
+                    splitIsOpen = !tail.isLast
+                    continue
+                }
+                dropped.append(.init(displayPath: nil, rawText: line, sizeText: nil, reason: .unreadableLine))
                 continue
             }
 
             guard let (path, annotation) = splitSize(line), !path.isEmpty else {
                 malformed.append(line)
-                droppedItems += 1
+                dropped.append(.init(displayPath: nil, rawText: line, sizeText: nil, reason: .unreadableLine))
                 continue
             }
             let note = parseAnnotation(annotation)
@@ -122,8 +150,15 @@ public enum CleanListParser {
             generatedAt: generatedAt,
             categories: categories,
             malformedLines: malformed,
-            droppedItemCount: droppedItems
+            droppedItems: dropped
         )
+    }
+
+    /// The tail of a split path: its text without the size annotation, and
+    /// whether that annotation says the path ends here.
+    private static func tailParts(_ line: String) -> (text: String, size: String?, isLast: Bool) {
+        guard let (text, annotation) = splitSize(line), annotation != nil else { return (line, nil, false) }
+        return (text, parseAnnotation(annotation).size, true)
     }
 
     private static let coveredMarker = ", counted under "

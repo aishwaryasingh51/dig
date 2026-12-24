@@ -23,7 +23,7 @@ public enum AdminAccess {
         public var description: String {
             switch self {
             case .denied: "Administrator access wasn’t granted, so nothing was changed."
-            case .wrapperMissing: "Part of dig is missing from the app bundle."
+            case .wrapperMissing: "Part of dig is missing from the app. Reinstall dig."
             }
         }
     }

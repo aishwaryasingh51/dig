@@ -43,18 +43,44 @@ public struct CleanList: Sendable {
     /// lines when a path contains a newline, and the orphaned tail lands here.
     /// See `CleanListParser` for why dropping them is the safe direction.
     public let malformedLines: [String]
-    /// How many *items* were not shown: a newline-split path is two raw lines
-    /// but one item. This, not `malformedLines.count`, is what the UI reports.
-    public let droppedItemCount: Int
+    /// The *items* that were not shown: a newline-split path is several raw
+    /// lines but one item. This, not `malformedLines`, is what the UI reports.
+    public let droppedItems: [DroppedItem]
+    public var droppedItemCount: Int { droppedItems.count }
+
+    /// Something Mole listed that dig could not offer as a row.
+    public struct DroppedItem: Sendable, Hashable {
+        public enum Reason: Sendable, Hashable {
+            case lineBreakInName
+            case unreadableLine
+        }
+
+        /// The path as it reads with its line break put back, when known.
+        /// **For display only** (and a read-only look on disk). It is rebuilt
+        /// from a split line, so it must never become a candidate, be written
+        /// to the whitelist or be passed to a command (invariant 4).
+        public let displayPath: String?
+        /// The raw lines, joined by line breaks.
+        public let rawText: String
+        public let sizeText: String?
+        public let reason: Reason
+
+        public init(displayPath: String?, rawText: String, sizeText: String?, reason: Reason) {
+            self.displayPath = displayPath
+            self.rawText = rawText
+            self.sizeText = sizeText
+            self.reason = reason
+        }
+    }
 
     public init(
         generatedAt: String?, categories: [Category], malformedLines: [String],
-        droppedItemCount: Int? = nil
+        droppedItems: [DroppedItem] = []
     ) {
         self.generatedAt = generatedAt
         self.categories = categories
         self.malformedLines = malformedLines
-        self.droppedItemCount = droppedItemCount ?? malformedLines.count
+        self.droppedItems = droppedItems
     }
 
     public struct Category: Sendable, Identifiable, Hashable {

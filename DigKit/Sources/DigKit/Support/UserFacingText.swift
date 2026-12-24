@@ -10,6 +10,12 @@ import Foundation
 /// place the name is allowed.
 public extension String {
     var userFacing: String { UserFacingText.sanitise(self) }
+
+    /// Ends with one full stop, so text joined after it reads correctly.
+    var asSentence: String {
+        guard let last, !".!?…".contains(last) else { return self }
+        return self + "."
+    }
 }
 
 public enum UserFacingText {

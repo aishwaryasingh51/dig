@@ -82,7 +82,7 @@ final class CleanReviewModel {
     }
 
     static let repairWarningTitle = "Your protected list wasn’t put back"
-    static let repairWarningMessage = "dig could not put your list of protected caches back as it was, so items you chose to keep may not be protected. Cleaning stays locked until it is repaired. Choose Try Repair Again; if that keeps failing, check that your home folder’s .config/mole folder is writable, or restart dig."
+    static let repairWarningMessage = "dig could not put your list of protected caches back as it was, so items you chose to keep may not be protected. Cleaning stays locked until it is repaired. Choose Try Repair Again; if that keeps failing, check that your disk isn’t full and that you can save files in your home folder, or restart dig."
 
     private func noteRestoreFailure() {
         protectedListNeedsRepair = true
@@ -192,10 +192,12 @@ final class CleanReviewModel {
     /// Rows Mole will leave alone, including ones kept by another row.
     var protectedCount: Int { (list?.count ?? 0) - selectedCount }
 
-    /// Candidates Mole listed that dig could not parse. Surfaced rather than
+    /// Items Mole listed that dig could not offer as rows. Named rather than
     /// hidden — an incomplete preview the user believes is complete is worse
     /// than an honest gap.
-    var unreadableLineCount: Int { list?.droppedItemCount ?? 0 }
+    private(set) var unkeepable: [UnkeepableItem] = []
+    /// Those that would be deleted as things are ticked now.
+    var unkeepableAtRisk: [UnkeepableItem] { UnkeepableText.atRisk(unkeepable, kept: protectedPaths) }
 
     var canClean: Bool {
         if case .reviewing = phase { return !isBlockedByRecovery && selectedCount > 0 && gate.isAvailable(to: .clean) }
@@ -223,6 +225,8 @@ final class CleanReviewModel {
         do {
             let preview = try await client.cleanPreview(externalVolume: externalVolume)
             list = preview
+            let home = client.home.path(percentEncoded: false)
+            unkeepable = preview.droppedItems.map { UnkeepableItem($0, home: home) }
             protectedPaths = kept.intersection(Set(preview.allCandidates.map(\.path)))
             scannedAt = Date()
             phase = .reviewing
@@ -291,8 +295,11 @@ final class CleanReviewModel {
             if whitelist.hasUnrestoredSession { noteRestoreFailure() }
             // Cancellation terminates `mo clean`, which then exits non-zero;
             // that is a stop the user asked for, not a failure.
+            // A protected-list error already says what happened and what to do.
             phase = Task.isCancelled
                 ? .stopped
+                : error is WhitelistManager.WhitelistError
+                ? .failed(ErrorText.describe(error))
                 : .failed("\(ErrorText.describe(error))\n\ndig puts your list of protected caches back after every clean. If that could not finish, dig repairs it the next time it opens.\(protectedListNeedsRepair ? "\n\n" + Self.repairWarningMessage : "")")
         }
     }
@@ -301,6 +308,7 @@ final class CleanReviewModel {
         externalVolume = nil
         phase = .idle
         list = nil
+        unkeepable = []
         protectedPaths = []
     }
 

@@ -199,7 +199,7 @@ final class MaintenanceModel {
                 parts.append("Slimmed \(count) \(count == 1 ? "app" : "apps"), \(ByteString.format(outcome.bytes)) of Intel code removed. The originals are in the Trash.")
             }
             for failure in outcome.failed {
-                parts.append("\(failure.name) wasn’t slimmed: \(failure.reason).")
+                parts.append("\(failure.name) wasn’t slimmed: \(failure.reason.asSentence)")
             }
             if parts.isEmpty { parts.append("Nothing was slimmed.") }
             if !outcome.failed.isEmpty { throw Incomplete(text: parts.joined(separator: " ")) }
@@ -238,7 +238,7 @@ final class MaintenanceModel {
             working = nil
         }
         if !started {
-            notice = Notice(work: work, failed: true, text: "Another task is still running. Try again when it finishes.")
+            notice = Notice(work: work, failed: true, text: "\(gate.active?.title ?? "Another task") is still running. Try again when it finishes.")
         }
     }
 }

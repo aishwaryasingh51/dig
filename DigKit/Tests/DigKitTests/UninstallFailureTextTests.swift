@@ -47,6 +47,14 @@ struct UninstallFailureTextTests {
         #expect(shown.suggestion == shownSuggestion)
     }
 
+    @Test("a quoted name with a dash in it is not mistaken for a command")
+    func quotedNameIsNotACommand() throws {
+        let advice = "Quit 'App - Helper' first, then try again."
+        #expect(try failure("something new", advice).suggestion == advice)
+        #expect(try failure("something new", "Check with 'ls -l'").suggestion == "")
+        #expect(try failure("something new", "Remove it with 'rm -rf x'").suggestion == "")
+    }
+
     static let libexec: URL? = MoleLocator().locate().flatMap {
         try? MoleScanner(executable: $0.executable).locateLibexec()
     }
