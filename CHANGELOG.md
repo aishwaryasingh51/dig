@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v1.0.2 — 2026-12-24
+
+A new menu bar icon. What dig cleans and removes hasn’t changed.
 
 ### Changed
 

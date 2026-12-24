@@ -94,13 +94,13 @@ dig uses Liquid Glass unconditionally: glass toolbars and controls, a single cla
 
 ### Download
 
-Download `dig-1.0.1.zip` (and `dig-1.0.1.zip.sha256`) from the [Releases](https://github.com/ohmygodjim/dig/releases) page, then extract `dig.app` to `/Applications` (or double-click in Finder and drag `dig.app` to Applications). If you are upgrading from an earlier build, quit dig and remove the old `/Applications/dig.app` first — `ditto` merges into an existing app bundle rather than replacing it:
+Download `dig-1.0.2.zip` (and `dig-1.0.2.zip.sha256`) from the [Releases](https://github.com/ohmygodjim/dig/releases) page, then extract `dig.app` to `/Applications` (or double-click in Finder and drag `dig.app` to Applications). If you are upgrading from an earlier build, quit dig and remove the old `/Applications/dig.app` first — `ditto` merges into an existing app bundle rather than replacing it:
 
 ```bash
 brew install mole
-shasum -a 256 -c dig-1.0.1.zip.sha256   # optional integrity check
+shasum -a 256 -c dig-1.0.2.zip.sha256   # optional integrity check
 rm -rf /Applications/dig.app           # if upgrading from an earlier build
-ditto -x -k dig-1.0.1.zip /Applications/
+ditto -x -k dig-1.0.2.zip /Applications/
 ```
 
 The release download is **ad-hoc signed and not notarised** (dig is not on the Mac App Store), so macOS blocks the first open. Allow it via **System Settings → Privacy & Security → Open Anyway**. If macOS instead reports that *"dig" is damaged and can't be opened* without offering **Open Anyway**, run:
