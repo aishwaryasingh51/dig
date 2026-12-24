@@ -8,7 +8,7 @@ what to pick up next.
 committed drift (Swift committed after the last doc change). Run it by hand any
 time. See *Keeping the docs true* in `AGENTS.md` for what it cannot catch.
 
-Last updated: 2026-12-23 · macOS 27.2.1 · Mole CLI 1.78.0 (tested series: 1.78.x)
+Last updated: 2026-12-24 · macOS 27.2.1 · Mole CLI 1.78.0 (tested series: 1.78.x)
 
 | Marker | Meaning |
 |---|---|
@@ -25,7 +25,7 @@ Last updated: 2026-12-23 · macOS 27.2.1 · Mole CLI 1.78.0 (tested series: 1.78
 | | |
 |---|---|
 | Build | ✅ `BUILD SUCCEEDED`, arm64, macOS 26.0 target |
-| Tests | ✅ 202 passing in 28 suites, plus 25 opt-in live tests in 4 suites — on Mole 1.78 |
+| Tests | ✅ 222 passing in 29 suites, plus 25 opt-in live tests in 4 suites — on Mole 1.78 |
 | Sections shipped | **9 of 9** — every sidebar item works (Maintenance section added) |
 | App icon | ✅ diagonal copper hand trowel over a cleared-space glass arc, Liquid Glass `.icon` with vector SVG layers |
 
@@ -218,10 +218,11 @@ meaning is worse than none.
 
 ### M12 — Ship 🚧
 
-- ✅ Public GitHub repo (`aishwaryasingh51/dig`), branch `main`
+- ✅ Public GitHub repo (`ohmygodjim/dig`), branch `main`
 - ✅ App icon — Liquid Glass `.icon` with vector SVG layers, diagonal copper hand trowel over a cleared-space glass arc 🔬
 - ✅ GPL-3.0 `LICENSE` and Mole credit in place (`README.md`)
 - ✅ v1.0 released 2026-12-23 — tag `v1.0`, ad-hoc signed zip + checksum from `scripts/package-release.sh`, `CHANGELOG.md`
+- ✅ v1.0.1 released 2026-12-24 — clearer notices and errors, uninstall failure text
 - ⏳ Real Clean / Purge / Installers pass outside a sandboxed HOME (throwaway macOS account)
 - ⏳ Developer ID signing + notarisation
 
@@ -369,13 +370,14 @@ interface never names Mole. See AGENTS.md invariant 11 and design.md *Writing*.
 - ✅ **Round 5 parser hardening:** a path with a newline in it (e.g. `Logs/mole⏎,`) reaches the clean list as two lines; the head is a different real path (Mole's own log folder), so `CleanListParser` now drops **both** halves (counted in `malformedLines`), and the Clean notice reads “N items have unusual names”, counting a split pair once (`droppedItemCount`).
 - ✅ **v1.0 audit — Homebrew uninstall wording:** Homebrew-cask apps are removed permanently via `brew uninstall --cask` even in Trash mode (leftovers still go to the Trash); the in-app uninstall sheet, `README.md`, and `CHANGELOG.md` were updated to state the exception (with unit test coverage).
 - ✅ **After v1.0 — uninstall failure text:** a failed uninstall showed the engine’s terminal advice (`brew uninstall --cask`, “restart Terminal”, `mole touchid`), and two Finder suggestions were blanked whole. `AppUninstaller.failureText` now words the known cases and drops only the sentences that name a command; a test reads every suggestion from the installed engine. 202 tests / 28 suites, plus the uninstall live suite (5) and the Debug app build. Not seen on screen: it needs a real failed uninstall. Open: a failed engine upgrade still shows Homebrew’s own last error line, which could contain advice to run a command.
+- ✅ **Notices say which, why and what to do** (owner's request, 2026-12-24): the Clean notice and confirmation name the items that can't be kept (“mole↵,” in ~/Library/Logs), with Show in Finder; uninstall notes name apps; Purge/Installers results are a sheet listing every item left behind with its reason (including already-gone, failed and protected, which the bridge reported and dig dropped); protected-list errors are plain words, and Try Repair Again now also shows on the failed and review screens (it was missing there while Clean stayed locked); “Can’t be kept” opens on click; Open History buttons. Also fixed: advice quoting a name like 'App - Helper' was dropped as a command. Review fixes: the unkeepable warning follows the ticks (items under a kept folder drop out); something not found on disk isn’t offered for renaming; already-gone items leave the Purge/Installers table and are counted apart; no visible message names the engine’s config folder; reasons joined into sentences end with a full stop. 222 tests / 29 suites and the Debug build. The live suites (25) passed and the Clean notice was checked on screen after these review fixes.
 
 ## Release checklist (local daily use)
 
 | | |
 |---|---|
 | ✅ | Every parity row ✅ or justified n/a against Mole 1.78 (system-cache clean needs M9) |
-| ✅ | Full suite (202) and live clean suites (25) green — `scripts/check.sh --live` |
+| ✅ | Full suite (222) and live clean suites (25) green — `scripts/check.sh --live` |
 | ✅ | Independent review pass; all 10 findings fixed with tests |
 | ✅ | Release build installed to `/Applications` and launching |
 | ⏳ | **Real Clean / Purge / Installers pass on a throwaway macOS account** — needs the owner (admin rights) |

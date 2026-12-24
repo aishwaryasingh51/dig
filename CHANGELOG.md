@@ -1,9 +1,18 @@
 # Changelog
 
-## Unreleased
+## v1.0.1 — 2026-12-24
+
+Clearer messages. What dig cleans and removes hasn’t changed.
+
+### Changed
+
+- Notices and errors now say which item, why, and what to do. Clean names the items it can’t protect and lets you show them in Finder; Purge and Installers list every item that wasn’t moved and why; uninstall warnings name the app.
+- A finished or stopped clean has an Open History button.
 
 ### Fixed
 
+- After a failed restore of your protected list, the Try Repair Again button is now on every screen where Clean is locked.
+- Uninstall advice that quotes a name containing a dash is no longer hidden.
 - When an uninstall fails, dig no longer tells you to type a command or open Terminal. It now says in plain words what happened and what to do next, including for apps installed with Homebrew.
 
 ## v1.0 — 2026-12-23
