@@ -3,16 +3,24 @@
 #   scripts/check.sh          fast suite + app build
 #   scripts/check.sh --live   also every opt-in live suite (~2.5 min)
 # Runs every stage even when one fails, prints a pass/fail table, and exits
-# non-zero if any stage failed. Never deletes anything: every suite is
-# read-only or sandboxed (see AGENTS.md).
+# non-zero if any stage failed. The suites are read-only or sandboxed (see
+# AGENTS.md). The one thing this script deletes is its own app build, the
+# default DerivedData folder, when it finishes, pass or fail.
 #
-# DIG_DERIVED_DATA  where xcodebuild puts its products (default: build/DerivedData,
+# DIG_KEEP_BUILD=1  keep the app build afterwards.
+# DIG_DERIVED_DATA  where xcodebuild puts its products (default: build/DerivedData.noindex,
 #                   which is git-ignored, so the build never lands in ~/Library).
+#                   A folder you set here is never deleted.
 # DEVELOPER_DIR     defaults to Xcode.app; xcode-select points at CommandLineTools here.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
-DERIVED="${DIG_DERIVED_DATA:-$PWD/build/DerivedData}"
+DERIVED="${DIG_DERIVED_DATA:-$PWD/build/DerivedData.noindex}"
+
+# Test builds pile up and show in Spotlight, so remove ours on the way out.
+if [[ -z "${DIG_DERIVED_DATA:-}" && "${DIG_KEEP_BUILD:-}" != 1 ]]; then
+    trap 'rm -rf "${DERIVED:?}"' EXIT
+fi
 
 names=(); results=(); notes=()
 record() { names+=("$1"); results+=("$2"); notes+=("$3"); }

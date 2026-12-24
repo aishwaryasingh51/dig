@@ -105,8 +105,10 @@ up automatically. No need to regenerate the project to add a file.
 
 **`scripts/check.sh`** is the loop: DigKit's fast suite, then the app build.
 It runs every stage, prints a pass/fail table and exits non-zero if any failed
-(also if zero tests ran); products go to git-ignored `build/DerivedData`
-(`DIG_DERIVED_DATA` overrides). `--live` adds every suite gated on `DIG_LIVE_CLEAN_TESTS`, found from the sources.
+(also if zero tests ran); products go to git-ignored `build/DerivedData.noindex`
+(the `.noindex` suffix stops Spotlight listing test builds as extra copies of dig; keep it on any build folder)
+(`DIG_DERIVED_DATA` overrides). The script deletes that default folder when it finishes, pass or fail,
+unless `DIG_KEEP_BUILD=1`; a folder you set with `DIG_DERIVED_DATA` is left alone. `--live` adds every suite gated on `DIG_LIVE_CLEAN_TESTS`, found from the sources.
 Debug builds take **`-digSnapshot <dir>`**: dig walks every section in light
 and dark, runs the read-only scans and previews, opens Settings, writes PNGs,
 and quits. **Use the `*-window.png` files**: the window server's own composite

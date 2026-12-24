@@ -5,7 +5,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
-derived="$PWD/build/ReleaseData"
+# .noindex keeps Spotlight from listing the build as a second dig.
+derived="$PWD/build/ReleaseData.noindex"
 out="$PWD/build/release"
 fail() { echo "$*" >&2; exit 1; }
 
@@ -54,4 +55,5 @@ if grep -Eq '(^|/)\._' <<<"$listing"; then reject "$zip contains AppleDouble (._
 codesign --verify --deep --strict "$check/dig.app" || reject "The extracted app fails signature verification."
 
 (cd "$out" && shasum -a 256 "$zip" >"$zip.sha256")
+rm -rf "$derived"
 echo "Packaged $out/$zip"
