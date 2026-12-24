@@ -5,8 +5,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
-derived="$(mktemp -d "${TMPDIR:-/tmp}/dig-release.XXXXXX")"
-trap 'rm -rf "$derived"' EXIT
+# .noindex keeps Spotlight from listing the build's dig.app as a second copy.
+# It is a subfolder because macOS mktemp only fills in trailing X's.
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/dig-release.XXXXXX")"
+trap 'rm -rf "$tmp"' EXIT
+derived="$tmp/derived.noindex"
 
 identity=$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development|Developer ID Application/ {print $2; exit}')
 if [[ -z "$identity" ]]; then
