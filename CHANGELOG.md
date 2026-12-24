@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The menu bar icon is now dig’s trowel, matching the app icon, instead of mountains.
+
 ## v1.0.1 — 2026-12-24
 
 Clearer messages. What dig cleans and removes hasn’t changed.

@@ -96,7 +96,9 @@ reclaimable space found shows it as a badge.
 | Optimize | `wand.and.stars` |
 | Maintenance | `wrench.and.screwdriver` |
 
-The menu bar item uses `mountain.2.fill` — a soil mound, legible at 16pt.
+The menu bar item uses `MenuBarTrowel`, a one-colour template of the app icon’s trowel,
+simplified for 18pt (no arc or collar, a slit down the blade). Never a stock symbol:
+the old `mountain.2.fill` “soil mound” read as mountains (owner, 2026-12-24).
 
 ## Colour
 

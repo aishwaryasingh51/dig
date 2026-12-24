@@ -52,7 +52,7 @@ struct MenuBarLabel: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: "mountain.2.fill")
+            Image(.menuBarTrowel)
             if let status {
                 Text("\(Int(status.cpu.usage.rounded()))%")
                     .font(.system(size: 11, weight: .medium).monospacedDigit())
